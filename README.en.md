@@ -6,6 +6,10 @@ Connect a Temtop M10+ to a Windows PC over Bluetooth Low Energy (BLE) to monitor
 
 [Quick start](#quick-start) · [Timeline](#timeline) · [Device history](#device-history) · [Temperature and humidity](#temperature-and-humidity) · [Troubleshooting](#troubleshooting)
 
+![Light mode with six live readings and a 15-minute PM2.5 trend](docs/screenshots/en/dashboard.png)
+
+*The screenshots in this guide use simulated readings.*
+
 ## Quick start
 
 You’ll need Windows 10 or 11, a BLE-capable Bluetooth adapter, a monitor whose Bluetooth name starts with `M10+_`, and Miniconda or Anaconda.
@@ -44,6 +48,10 @@ Select **How to scroll** beside the chart title for a quick reminder.
 2. Scroll over the chart for small adjustments. Use the buttons beside the slider to move one page at a time. In the 15-minute view, the left button goes back 15 minutes.
 3. Select **Go live** or drag the slider all the way to the right to follow new readings. With the slider focused, use the arrow keys for small steps, Home for the oldest readings, or End for the latest.
 
+![Dark mode showing an hour of CO₂ history with the pointer over the 14:22 reading](docs/screenshots/en/timeline.png)
+
+The live CO₂ reading at the top is 809 ppm. The tooltip on the chart shows the earlier reading of 1,048 ppm at 14:22.
+
 The minimum, average, maximum, and count cover only valid readings in the visible interval. Hover over a point to see its timestamp, value, and rating. Switching sensors keeps the selected interval. The latest readings and 15-minute previews remain visible above the chart.
 
 | View | Data shown |
@@ -56,6 +64,8 @@ Switching between individual readings and minute summaries returns to the latest
 ## Review readings by date
 
 Open **History** to see today's readings, newest first. Use the arrows to move one day at a time, pick a date, or select **Today** to return to the current day.
+
+![History with timestamps down to the second and the Export day button in the upper right](docs/screenshots/en/history.png)
 
 - The list shows every individual PC reading. For minutes without individual readings, it shows a saved minute record from an older version or a synced device record, in that order. It skips empty minutes.
 - **Double-click a row** to review the reading. Individual readings open the **1 min** chart. Minute records open the **15 min** chart. You can find previous readings here even when the live chart is empty after restarting.
@@ -82,7 +92,14 @@ The test unit returned one sample per hour. Actual intervals depend on the monit
 
 ## M10+ ratings
 
-Select **分级标准** (Rating guide) to see the M10+ thresholds. Values outside the listed ranges appear as **未分级** (Unrated). Ratings are for display only and do not trigger the buzzer or change the device’s alarm settings.
+Select **Ratings** to see the M10+ thresholds. Values outside the listed ranges appear as **Unrated**. Ratings are for display only and do not trigger the buzzer or change the device’s alarm settings.
+
+<details>
+<summary>View the rating guide and season selector</summary>
+
+<img src="docs/screenshots/en/ratings.png" width="565" alt="M10+ rating thresholds and seasonal temperature and humidity ranges with Automatic selected">
+
+</details>
 
 | Metric | Green · 优 (Good) | Yellow · 良 (Fair) | Red · 差 (Poor) |
 | --- | --- | --- | --- |
