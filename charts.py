@@ -167,7 +167,6 @@ class SensorCard(QAbstractButton):
         self.setAccessibleName(metric.title)
         self.icons = {dark: icon(metric.glyph, color) for dark, color in
                       [(False, metric.color), (True, metric.dark_color)]}
-        self.on_icon = icon(metric.glyph, "#99f3db")
         self.values = []
         self.end = 0
 
@@ -190,46 +189,37 @@ class SensorCard(QAbstractButton):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         active = self.isChecked()
         theme = theme_for(self)
-        w, h = r.width(), r.height()
-        background = theme.hover if self.underMouse() else theme.surface
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(theme.primary if active else background))
-        p.drawRoundedRect(r, 15, 15)
-        if self.hasFocus() and self.property("keyboardFocus"):
-            p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(QColor("white" if active else theme.accent), 2))
-            p.drawRoundedRect(r.adjusted(3, 3, -3, -3), 12, 12)
-
-        pad = 19 if w >= 270 else 15
-        top = int((h - 72) / 2)
-        (self.on_icon if active else self.icons[theme.dark]).paint(p, pad, top, 21, 21)
-        p.setPen(QColor("#dffff8" if active else theme.muted))
+        w, h = self.width(), self.height()
+        pad = 14
+        top = (h - 72) // 2
+        if active:
+            p.setPen(QPen(QColor(theme.accent), 3, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(2, top+3, 2, top+66)
+        self.icons[theme.dark].paint(p, pad, top, 21, 21)
+        p.setPen(QColor(theme.accent if active or self.underMouse() else theme.muted))
         title = self.t(self.metric.title)
-        p.setFont(font(14 if w < 270 else 15, QFont.DemiBold))
+        heading = font(14 if w < 270 else 15, QFont.DemiBold)
+        heading.setUnderline(self.underMouse() or (self.hasFocus() and self.property("keyboardFocus")))
+        p.setFont(heading)
         p.drawText(QRectF(pad+28, top-2, w-55, 25), Qt.AlignVCenter, title)
         if self.grade:
             level = theme.grade(self.grade)
+            dot = pad + 46 + p.fontMetrics().horizontalAdvance(title)
             p.setFont(font(13, QFont.DemiBold))
-            rating = self.t(level.label)
-            width = 33 + p.fontMetrics().horizontalAdvance(rating)
-            badge = QRectF(w-pad-width+2, top-2, width, 25)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(level.tint))
-            p.drawRoundedRect(badge, 9, 9)
             p.setBrush(QColor(level.light))
-            p.drawEllipse(QPointF(badge.left()+12, badge.center().y()), 4.6, 4.6)
+            p.drawEllipse(QPointF(dot, top+11), 4, 4)
             p.setPen(QColor(level.ink))
-            p.drawText(badge.adjusted(21, -1, -5, 0), Qt.AlignVCenter, rating)
+            p.drawText(QRectF(dot+9, top-2, w-dot-9, 25), Qt.AlignVCenter, self.t(level.label))
         p.setFont(font(36 if h >= 100 else 32, QFont.DemiBold, "Segoe UI"))
-        p.setPen(QColor("white" if active else theme.ink))
+        p.setPen(QColor(theme.accent if active else theme.ink))
         base = top + 66
         p.drawText(pad, base, self.value)
         unit_x = pad + p.fontMetrics().horizontalAdvance(self.value) + 8
         p.setFont(font(13, QFont.Medium))
-        p.setPen(QColor("#b7e4de" if active else theme.muted))
+        p.setPen(QColor(theme.muted))
         unit = self.t(self.metric.unit)
         p.drawText(unit_x, base - 1, unit)
         left = max(unit_x + p.fontMetrics().horizontalAdvance(unit) + 12, w * 0.57)
@@ -240,7 +230,7 @@ class SensorCard(QAbstractButton):
                 return base-15 if hi == lo else base - 3 - (v-lo)/(hi-lo)*27
             pts = [(m, QPointF(w-pad - (self.end-m)*(w-pad-left)/14, y(v)))
                    for m, v in self.values]
-            plot(p, pts, base+3, "#87f3ce" if active else self.metric.stroke(theme), True)
+            plot(p, pts, base+3, self.metric.stroke(theme), True)
 
     def focusInEvent(self, event):
         self.setProperty("keyboardFocus", event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason))

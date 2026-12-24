@@ -69,7 +69,7 @@ def label(text="", size=13, role="", bold=False):
     return widget
 
 
-def button(text, glyph, callback, primary=False):
+def button(text, glyph, callback):
     btn = QPushButton(" " + text if text else "")
     if text:
         btn.setProperty("sourceText", text)
@@ -78,8 +78,6 @@ def button(text, glyph, callback, primary=False):
     btn.setFixedHeight(36)
     btn.setCursor(Qt.PointingHandCursor)
     btn.clicked.connect(callback)
-    if primary:
-        btn.setObjectName("primary")
     return btn
 
 
@@ -157,7 +155,7 @@ class QualityGuide(QDialog):
         self.setPalette(theme.palette())
         for text, grade in zip(self.levels, GRADES):
             level = theme.grade(grade)
-            text.setStyleSheet(f"color: {level.ink}; background: {level.tint}; border-radius: 7px;")
+            text.setStyleSheet(f"color: {level.ink}")
 
 
 class Window(QWidget):
@@ -210,13 +208,14 @@ class Window(QWidget):
         summary.addWidget(self.guide_button)
         self.records_button = button("历史记录", "clock-counter-clockwise", self.show_records)
         self.toggle = button("暂停采集", "pause-fill", self.toggle_active)
-        self.export = button("导出 CSV", "download-simple-bold", lambda: self.save_csv(), True)
+        self.export = button("导出 CSV", "download-simple", lambda: self.save_csv())
         summary.addWidget(self.records_button)
         summary.addWidget(self.toggle)
         summary.addWidget(self.export)
         body.addLayout(summary)
         cards = QGridLayout()
-        cards.setSpacing(11)
+        cards.setHorizontalSpacing(42)
+        cards.setVerticalSpacing(4)
         self.cards = []
         self.sensors = QButtonGroup(self)
         for i, metric in enumerate(METRICS):
@@ -229,7 +228,7 @@ class Window(QWidget):
         self.sensors.idClicked.connect(self.select)
         self.cards[0].setChecked(True)
         body.addLayout(cards, 5)
-        body.addWidget(self.history_panel(), 7)
+        body.addLayout(self.history_panel(), 7)
         self.apply_theme()
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.setup_tray()
@@ -243,12 +242,8 @@ class Window(QWidget):
     def header(self):
         self.bar = TitleBar(self, main=True)
         row = self.bar.row
-        mark = QLabel()
-        mark.setFixedSize(32, 32)
-        mark.setStyleSheet("background: #006f65; border-radius: 9px")
-        mark.setPixmap(icon("wind-bold", "#ffffff").pixmap(23, 23))
-        mark.setAlignment(Qt.AlignCenter)
-        row.addWidget(mark)
+        self.mark = QLabel()
+        row.addWidget(self.mark)
         brand = label("Temtop")
         brand.setFont(font(21, 75, "Segoe UI"))
         row.addWidget(brand)
@@ -287,6 +282,7 @@ class Window(QWidget):
         self.setPalette(theme.palette())
         self.setStyleSheet(theme.stylesheet())
         self.setWindowIcon(icon("wind-bold", theme.accent))
+        self.mark.setPixmap(self.windowIcon().pixmap(27, 27))
         self.clock_icon.setPixmap(icon("clock", theme.muted).pixmap(17, 17))
         self.bt.setProperty("status", None)
         self.power.clear()
@@ -295,8 +291,7 @@ class Window(QWidget):
         for btn in self.findChildren(QPushButton):
             glyph = btn.property("glyph")
             if glyph:
-                color = "white" if btn.objectName() == "primary" else theme.ink
-                btn.setIcon(icon(glyph, color))
+                btn.setIcon(icon(glyph, theme.ink))
         self.guide.apply_theme(theme)
         if self.dialog:
             self.dialog.apply_theme(theme)
@@ -357,10 +352,8 @@ class Window(QWidget):
         self.tick()
 
     def history_panel(self):
-        panel = QWidget()
-        panel.setObjectName("history")
-        box = QVBoxLayout(panel)
-        box.setContentsMargins(21, 13, 21, 12)
+        box = QVBoxLayout()
+        box.setContentsMargins(0, 12, 0, 0)
         box.setSpacing(6)
         top = QHBoxLayout()
         self.chart_title = label("", 17, bold=True)
@@ -431,7 +424,7 @@ class Window(QWidget):
         self.saved = label("", 13, "muted")
         stats.addWidget(self.saved)
         box.addLayout(stats)
-        return panel
+        return box
 
     def show_timeline_help(self):
         btn = self.chart_help

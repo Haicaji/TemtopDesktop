@@ -20,7 +20,6 @@ class Theme:
     accent: str
     hover: str
     primary: str
-    pressed: str
     warning: str
     danger: str
     danger_bg: str
@@ -33,8 +32,8 @@ class Theme:
         if not self.dark or not level:
             return level
         # Several labels share the same indicator, e.g. 偏低 and 偏干.
-        light, ink, tint = DARK_GRADES[level.light]
-        return level._replace(light=light, ink=ink, tint=tint)
+        light, ink = DARK_GRADES[level.light]
+        return level._replace(light=light, ink=ink)
 
     def palette(self):
         palette = QPalette()
@@ -58,24 +57,24 @@ class Theme:
 LIGHT = Theme(
     dark=False, canvas="#f3f7f8", surface="#ffffff", inset="#edf3f4",
     border="#dbe5e7", ink="#152e36", muted="#526c76",
-    accent="#007469", hover="#e5f3ef", primary="#006f65", pressed="#005d56",
+    accent="#007469", hover="#e5f3ef", primary="#006f65",
     warning="#995314", danger="#af2939", danger_bg="#feecec", disabled="#738990",
     handle="#779c9d", selected="#d7f0ed", tooltip="#18353d",
 )
 DARK = Theme(
     dark=True, canvas="#0f161d", surface="#19232d", inset="#212f3b",
     border="#30404c", ink="#e3eef4", muted="#a4b9c6",
-    accent="#62dec5", hover="#243f43", primary="#087869", pressed="#006659",
+    accent="#62dec5", hover="#243f43", primary="#087869",
     warning="#f4b976", danger="#ff939f", danger_bg="#502b37", disabled="#8399a8",
     handle="#7c9ca8", selected="#214b50", tooltip="#314854",
 )
 DARK_GRADES = {
-    GOOD.light: ("#a0d66c", "#c2ed97", "#253f32"),
-    FAIR.light: ("#f5cd59", "#ffe492", "#463c21"),
-    POOR.light: ("#ff747e", "#ffb2b8", "#502933"),
-    LOW.light: ("#69bbff", "#a9d8ff", "#203d57"),
-    HIGH.light: ("#ffac55", "#ffce99", "#49331f"),
-    UNRATED.light: ("#98b1bf", "#d1dfe6", "#32414c"),
+    GOOD.light: ("#a0d66c", "#c2ed97"),
+    FAIR.light: ("#f5cd59", "#ffe492"),
+    POOR.light: ("#ff747e", "#ffb2b8"),
+    LOW.light: ("#69bbff", "#a9d8ff"),
+    HIGH.light: ("#ffac55", "#ffce99"),
+    UNRATED.light: ("#98b1bf", "#d1dfe6"),
 }
 
 
@@ -86,33 +85,25 @@ def theme_for(widget):
 
 
 STYLE = Template("""
-QWidget#window { background: $canvas; }
-QDialog { background: $canvas; border: 1px solid $border; }
-QDialog#guide { background: $surface; }
-QWidget#window > QWidget#header { background: $surface; }
+QWidget#window { background: $surface; }
+QDialog { background: $surface; border: 1px solid $border; }
 QLabel { background: transparent; color: $ink; }
 QLabel#muted { color: $muted; }
-QWidget#history { background: $surface; border-radius: 15px; }
 QPushButton { background: transparent; color: $ink; border: 1px solid transparent;
               border-radius: 8px; padding: 0 10px; font-size: 13px; }
 QPushButton:hover { background: $hover; color: $accent; }
 QPushButton:disabled { color: $disabled; }
-QPushButton#primary { background: $primary; color: white; padding: 0 13px; }
-QPushButton#primary:hover { background: $pressed; }
-QPushButton#primary:disabled { background: $inset; color: $disabled; }
 QPushButton#flat { padding: 0 4px; }
-QPushButton#period { color: $muted; padding: 0 12px; }
-QPushButton#period:checked { background: $selected; color: $accent; font-weight: bold; }
+QPushButton#period { color: $muted; padding: 0 12px; border-radius: 0; }
+QPushButton#period:checked { color: $accent; font-weight: bold; border-bottom: 2px solid $accent; }
 QPushButton#flat:disabled { color: $muted; }
 QPushButton:focus, QComboBox:focus, QDateEdit:focus { background: $selected; }
-QPushButton#period:checked:focus { border-color: $accent; }
-QPushButton#primary:focus { border-color: $ink; }
 QPushButton:pressed { padding-top: 2px; }
 QToolTip { color: white; background: $tooltip; padding: 5px; border: none; }
 QTableView { color: $ink; background: $surface; alternate-background-color: $inset;
              border: none; selection-background-color: $selected; selection-color: $ink; }
 QHeaderView::section { background: $inset; color: $muted; border: none; }
-QComboBox, QDateEdit { padding: 5px 8px; background: $inset; color: $ink;
+QComboBox, QDateEdit { padding: 5px 8px; background: transparent; color: $ink;
                        border: 1px solid transparent; border-radius: 7px; }
 QComboBox:hover, QDateEdit:hover { background: $hover; }
 QComboBox::drop-down, QDateEdit::drop-down { border: none; width: 24px; }

@@ -10,13 +10,12 @@ class Grade(NamedTuple):
     label: str
     light: str
     ink: str
-    tint: str
 
 
-GOOD = Grade("优", "#82b521", "#3b6412", "#eef8db")
-FAIR = Grade("良", "#f3ca09", "#805300", "#fff5c5")
-POOR = Grade("差", "#db303b", "#aa202e", "#ffe7e8")
-UNRATED = Grade("未分级", "#87979c", "#536872", "#eef2f4")
+GOOD = Grade("优", "#82b521", "#3b6412")
+FAIR = Grade("良", "#f3ca09", "#805300")
+POOR = Grade("差", "#db303b", "#aa202e")
+UNRATED = Grade("未分级", "#87979c", "#536872")
 
 # Each column is inclusive. The M10+ reports PM2.5 in tenths and the others
 # as integers. Leave observations outside the supplied ranges unclassified.
@@ -39,8 +38,8 @@ CLIMATE = {
 MONTHS = {"冬季": "12–2 月", "春秋季": "3–5 月、9–11 月", "夏季": "6–8 月"}
 MODES = ("自动", *CLIMATE)
 NORMAL = GOOD._replace(label="范围内")
-LOW = Grade("偏低", "#4395d3", "#175482", "#e3f3ff")
-HIGH = Grade("偏高", "#e79420", "#874900", "#fff0d4")
+LOW = Grade("偏低", "#4395d3", "#175482")
+HIGH = Grade("偏高", "#e79420", "#874900")
 
 
 def season(timestamp, mode="自动"):
