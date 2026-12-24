@@ -9,6 +9,7 @@ from unittest.mock import patch
 from collector import (matches, collect, stream, MonitorError, LiveFrames, PLACEHOLDER,
                        verified_name, next_event)
 from measurements import History, NOTIFY, Reading, Sample, decode
+from i18n import EN
 from quality import grade, season
 
 
@@ -134,6 +135,19 @@ class TestMonitor(unittest.TestCase):
         self.assertEqual(header[13], "温湿度分级季节")
         self.assertEqual(spring[13:16], ["春秋季", "范围内", "偏湿"])
         self.assertEqual(summer[13:16], ["夏季", "偏低", "范围内"])
+
+    def test_english_export_preserves_measurements(self):
+        self.db.save(Sample(120, "test", self.reading, battery=3))
+        self.db.save_instrument([Sample(60, "test", self.reading)])
+        path = self.path.with_suffix(".csv")
+        self.db.export(path, mode="冬季", t=EN)
+        with path.open(encoding="utf-8-sig", newline="") as f:
+            headers, device, pc = list(csv.reader(f))
+        self.assertIn("Temperature (°C)", headers)
+        self.assertIn("CO₂ rating", headers)
+        self.assertEqual([device[2], pc[2]], ["Device", "PC"])
+        self.assertEqual(device[3:9], list(map(str, self.reading)))
+        self.assertEqual(pc[9:], ["Fair", "Fair", "Good", "Good", "Winter", "Low", "In range", "3"])
 
     def test_battery_and_legacy_records(self):
         self.db.save(Sample(60, "M10+_42", self.reading))

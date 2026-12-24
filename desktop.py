@@ -11,12 +11,13 @@ import time
 from PyQt5.QtCore import Qt, QThread, QTimer, QSize, QSettings, QPoint, pyqtSignal
 from PyQt5.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-    QLabel, QMessageBox, QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget, QSizePolicy,
+    QLabel, QMessageBox, QPushButton, QSystemTrayIcon, QToolTip, QVBoxLayout, QWidget, QSizePolicy,
 )
 
 from charts import METRICS, SensorCard, TimeAxis, Trend, clock, font, icon
 from collector import collect
 from device_history import HistorySync
+from i18n import EN, ZH, TIMELINE_HELP, language
 from measurements import History
 from records import RecordsDialog
 from quality import CLIMATE, MODES, MONTHS, GRADES, NAMES, RANGES, format_range, season
@@ -27,9 +28,9 @@ logger = logging.getLogger(__name__)
 
 
 class Radio(QThread):
-    status = pyqtSignal(str, str)
+    status = pyqtSignal(str, object)
     received = pyqtSignal(object, bool)
-    sync_state = pyqtSignal(str, bool)
+    sync_state = pyqtSignal(object, bool)
 
     def run(self):
         try:
@@ -60,6 +61,8 @@ class Radio(QThread):
 
 def label(text="", size=13, role="", bold=False):
     widget = QLabel(text)
+    if text:
+        widget.setProperty("sourceText", text)
     widget.setTextFormat(Qt.PlainText)
     widget.setFont(font(size, 63 if bold else 50))
     if role:
@@ -76,6 +79,8 @@ def line(height=20):
 
 def button(text, glyph, callback, primary=False):
     btn = QPushButton(" " + text if text else "")
+    if text:
+        btn.setProperty("sourceText", text)
     btn.setProperty("glyph", glyph)
     btn.setIconSize(QSize(18, 18))
     btn.setFixedHeight(36)
@@ -90,8 +95,7 @@ class QualityGuide(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setObjectName("guide")
-        self.setWindowTitle("M10+ 指标分级")
-        self.setMinimumWidth(545)
+        self.setFixedWidth(565)
         box = QVBoxLayout(self)
         box.setContentsMargins(22, 4, 22, 18)
         box.setSpacing(9)
@@ -105,6 +109,7 @@ class QualityGuide(QDialog):
         for col, level in enumerate(GRADES, 1):
             text = label(level.label, 14, bold=True)
             text.setAlignment(Qt.AlignCenter)
+            text.setMinimumHeight(34)
             self.levels.append(text)
             grid.addWidget(text, 0, col)
             grid.setColumnStretch(col, 1)
@@ -123,11 +128,11 @@ class QualityGuide(QDialog):
         row.addStretch()
         row.addWidget(label("适用季节", 13, "muted"))
         self.mode = QComboBox()
-        self.mode.setAccessibleName("温湿度分级季节")
-        self.mode.addItems(MODES)
-        self.mode.setCurrentText(parent.climate_mode)
-        self.mode.setFixedSize(115, 32)
-        self.mode.currentTextChanged.connect(parent.change_mode)
+        for mode in MODES:
+            self.mode.addItem(mode, mode)
+        self.mode.setCurrentIndex(self.mode.findData(parent.climate_mode))
+        self.mode.setFixedSize(130, 32)
+        self.mode.currentIndexChanged.connect(lambda: parent.change_mode(self.mode.currentData()))
         row.addWidget(self.mode)
         box.addLayout(row)
         climate = QGridLayout()
@@ -142,6 +147,19 @@ class QualityGuide(QDialog):
         box.addWidget(label("区间含两端。温度分为偏低、范围内、偏高，湿度分为偏干、范围内、偏湿。"))
         box.addWidget(label("冬夏按 GB/T 18883—2022 表 1。春秋默认值借鉴天津生态城住宅设计导则。", 12, "muted"))
         box.addWidget(label("自动模式按记录月份分级。手动选择会同时更新历史与导出标注，原始读数不变。", 12, "muted"))
+        for note in self.findChildren(QLabel):
+            if len(note.text()) > 20:
+                note.setWordWrap(True)
+
+    def retranslate(self, t):
+        self.setWindowTitle(t("M10+ 指标分级"))
+        self.bar.retranslate(t)
+        self.mode.setAccessibleName(t("温湿度分级季节"))
+        for i, mode in enumerate(MODES):
+            self.mode.setItemText(i, t(mode))
+        layout = self.layout()
+        layout.invalidate()
+        self.setFixedHeight(layout.totalHeightForWidth(self.width()))
 
     def apply_theme(self, theme):
         self.setPalette(theme.palette())
@@ -154,13 +172,13 @@ class QualityGuide(QDialog):
 class Window(QWidget):
     def __init__(self, history: History):
         super().__init__()
-        self.setWindowTitle("Temtop M10+  ·  空气质量监测")
         self.setObjectName("window")
         self.setMinimumSize(830, 585)
         screen = QApplication.primaryScreen().availableGeometry()
         self.resize(min(screen.width()-54, 1060), min(screen.height()-70, 738))
         self.history = history
         self.settings = QSettings(str(history.path.with_name("settings.ini")), QSettings.IniFormat)
+        self.t = language(self.settings)
         self.theme = DARK if self.settings.value("dark", False, type=bool) else LIGHT
         self.climate_mode = self.settings.value("climate", "自动")
         if self.climate_mode not in MODES:
@@ -188,7 +206,7 @@ class Window(QWidget):
         body.setSpacing(12)
         root.addLayout(body, 1)
         summary = QHBoxLayout()
-        self.title = label("实时读数", 17, bold=True)
+        self.title = label("", 17, bold=True)
         summary.addWidget(self.title)
         summary.addSpacing(8)
         self.updated = label("", 13, "muted")
@@ -201,7 +219,6 @@ class Window(QWidget):
         self.records_button = button("历史记录", "clock-counter-clockwise", self.show_records)
         self.toggle = button("暂停采集", "pause-fill", self.toggle_active)
         self.export = button("导出 CSV", "download-simple-bold", lambda: self.save_csv(), True)
-        self.export.setToolTip("导出电脑与仪器合并的分钟记录")
         summary.addWidget(self.records_button)
         summary.addWidget(self.toggle)
         summary.addWidget(self.export)
@@ -224,8 +241,7 @@ class Window(QWidget):
         self.apply_theme()
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.setup_tray()
-            self.bar.dismiss.describe("收至托盘或退出程序")
-        self.render_reading()
+        self.apply_language()
         self.refresh()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -264,6 +280,10 @@ class Window(QWidget):
         row.addWidget(self.clock_icon)
         row.addWidget(label("每分钟记录一次", 13, "muted"))
         row.addSpacing(5)
+        self.language_button = button("", "translate", self.toggle_language)
+        self.language_button.setObjectName("flat")
+        self.language_button.setFixedSize(69, 32)
+        row.addWidget(self.language_button)
         self.theme_button = button("", "moon", self.toggle_theme)
         self.theme_button.setFixedSize(34, 32)
         self.theme_button.setObjectName("flat")
@@ -281,9 +301,7 @@ class Window(QWidget):
         self.bt.setProperty("status", None)
         self.power.clear()
         self.theme_button.setProperty("glyph", "sun" if theme.dark else "moon")
-        title = "切换到浅色模式" if theme.dark else "切换到暗色模式"
-        self.theme_button.setToolTip(title)
-        self.theme_button.setAccessibleName(title)
+        self.describe_theme()
         for btn in self.findChildren(QPushButton):
             glyph = btn.property("glyph")
             if glyph:
@@ -294,6 +312,52 @@ class Window(QWidget):
             self.dialog.apply_theme(theme)
         if self.tray:
             self.tray.setIcon(self.windowIcon())
+
+    def describe_theme(self):
+        title = self.t("切换到浅色模式" if self.theme.dark else "切换到暗色模式")
+        self.theme_button.setToolTip(title)
+        self.theme_button.setAccessibleName(title)
+
+    def apply_language(self):
+        t = self.t
+        self.setWindowTitle(t("Temtop M10+  ·  空气质量监测"))
+        self.language_button.setText(" 中文" if t == EN else " EN")
+        target = "切换到简体中文" if t == EN else "Switch to English"
+        self.language_button.setToolTip(target)
+        self.language_button.setAccessibleName(target)
+        self.describe_theme()
+        self.bar.retranslate(t, bool(self.tray))
+        for widget in self.findChildren((QLabel, QPushButton)):
+            source = widget.property("sourceText")
+            if source:
+                space = " " if widget.property("glyph") else ""
+                widget.setText(space + t(source))
+        self.guide.retranslate(t)
+        self.chart.t = t
+        self.timeline.setAccessibleName(t("滑动时间轴"))
+        self.timeline.setToolTip(t(TIMELINE_HELP))
+        self.chart_help.setToolTip(t(TIMELINE_HELP))
+        for arrow, title in ((self.previous, "上一时段"), (self.next, "下一时段")):
+            arrow.setAccessibleName(t(title))
+            arrow.setToolTip(t(title))
+        self.export.setToolTip(t("导出电脑与仪器合并的分钟记录"))
+        self.records_button.setToolTip(t(self.sync_message))
+        if self.tray:
+            self.close_menu.retranslate(t)
+            self.tray_menu.retranslate(t)
+        if self.dialog:
+            self.dialog.retranslate()
+        self.power.clear()
+        self.sync_actions()
+        self.render_reading()
+
+    def toggle_language(self):
+        self.t = ZH if self.t == EN else EN
+        self.settings.setValue("language", self.t.code)
+        self.settings.sync()
+        self.apply_language()
+        self.draw_window()
+        self.tick()
 
     def toggle_theme(self):
         self.theme = LIGHT if self.theme.dark else DARK
@@ -314,6 +378,11 @@ class Window(QWidget):
         top.addWidget(self.chart_title)
         top.addSpacing(4)
         top.addWidget(self.unit)
+        self.chart_help = button("操作说明", "question", self.show_timeline_help)
+        self.chart_help.setObjectName("flat")
+        self.chart_help.setFixedHeight(28)
+        self.chart_help.setIconSize(QSize(16, 16))
+        top.addWidget(self.chart_help)
         top.addStretch()
         selector = QWidget()
         selector.setObjectName("range")
@@ -324,6 +393,7 @@ class Window(QWidget):
         for n, title in [(1, "1 分钟"), (15, "15 分钟"), (60, "1 小时"), (360, "6 小时"),
                          (1440, "24 小时"), (10080, "7 天")]:
             btn = QPushButton(title)
+            btn.setProperty("sourceText", title)
             btn.setObjectName("period")
             btn.setCheckable(True)
             btn.setChecked(n == self.minutes)
@@ -341,19 +411,19 @@ class Window(QWidget):
         self.interval.setMinimumWidth(185)
         nav.addWidget(self.interval)
         self.timeline = TimeAxis()
-        self.timeline.setToolTip("拖动滑块或曲线查看历史，滚轮微调，End 回到最新")
+        self.timeline_hint = label("", 12, "muted")
+        self.timeline_hint.setAlignment(Qt.AlignCenter)
         self.timeline.valueChanged.connect(self.draw_window)
         self.chart.seek.connect(self.timeline.seek)
         self.previous = button("", "caret-left", lambda: self.shift_page(-1))
         self.next = button("", "caret-right", lambda: self.shift_page(1))
-        for arrow, title in ((self.previous, "上一时段"), (self.next, "下一时段")):
+        for arrow in (self.previous, self.next):
             arrow.setObjectName("flat")
             arrow.setFixedSize(28, 26)
             arrow.setIconSize(QSize(15, 15))
-            arrow.setToolTip(title)
-            arrow.setAccessibleName(title)
         nav.addWidget(self.previous)
         nav.addWidget(self.timeline, 1)
+        nav.addWidget(self.timeline_hint, 1)
         nav.addWidget(self.next)
         self.latest = button("回到最新", "skip-forward", lambda: self.timeline.setValue(self.timeline.maximum()))
         self.latest.setObjectName("flat")
@@ -375,6 +445,10 @@ class Window(QWidget):
         stats.addWidget(self.saved)
         box.addLayout(stats)
         return panel
+
+    def show_timeline_help(self):
+        btn = self.chart_help
+        QToolTip.showText(btn.mapToGlobal(QPoint(0, btn.height())), self.t(TIMELINE_HELP), btn)
 
     def setup_tray(self):
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
@@ -436,7 +510,7 @@ class Window(QWidget):
             rows = self.history.recent(self.end - 14, self.end)
         except sqlite3.Error:
             logging.exception("读取历史记录失败")
-            self.saved.setText("读取历史记录失败")
+            self.saved.setText(self.t("读取历史记录失败"))
             return
         for card in self.cards:
             card.set_series(rows, self.end)
@@ -467,13 +541,26 @@ class Window(QWidget):
 
     def draw_window(self):
         axis = self.timeline
+        t = self.t
         seconds = self.minutes == 1
         end = axis.end
         start = end - (60 if seconds else self.minutes - 1)
         self.previous.setEnabled(axis.value() > 0)
         self.next.setEnabled(not axis.following)
         self.latest.setEnabled(not axis.following)
-        self.latest.setText(" 已到最新" if axis.following else " 回到最新")
+        self.latest.setText(" " + t("已到最新" if axis.following else "回到最新"))
+        axis.setVisible(axis.isEnabled())
+        self.timeline_hint.setVisible(not axis.isEnabled())
+        if not axis.isEnabled():
+            if seconds:
+                hint = "已显示本次缓存的全部推送" if self.live_samples else "等待设备推送"
+            elif self.earliest is None:
+                hint = "暂无记录"
+            elif self.minutes > 15 and self.end - self.earliest >= 15:
+                hint = "已显示全部记录，试试更短的时段"
+            else:
+                hint = "已显示全部分钟记录"
+            self.timeline_hint.setText(t(hint))
         a, b = (start, end) if seconds else (start*60, end*60)
         fmt = "%H:%M:%S" if seconds else "%H:%M"
         same_day = clock(a, "%x") == clock(b, "%x")
@@ -488,12 +575,12 @@ class Window(QWidget):
             self.chart.set_series(self.metric, [], start, end, seconds, axis.isEnabled())
             for value in self.summary:
                 value.setText("—")
-            self.saved.setText("读取历史记录失败")
+            self.saved.setText(t("读取历史记录失败"))
             return
         metric = self.metric
-        self.chart_title.setText(metric.title + (" 回看" if not axis.following else
-                                                " 实时" if seconds else " 趋势"))
-        self.unit.setText(metric.unit)
+        view = "回看" if not axis.following else "实时" if seconds else "趋势"
+        self.chart_title.setText(t(metric.title) + " " + t(view))
+        self.unit.setText(t(metric.unit))
         self.chart.mode = self.climate_mode
         self.chart.set_series(metric, rows, start, end, seconds, axis.isEnabled())
         values = [metric.value(row) for row in rows]
@@ -503,34 +590,36 @@ class Window(QWidget):
                      f"{sum(values)/len(values):.1f}", metric.text(max(rows, key=metric.value))]
         for widget, value in zip(self.summary, stats):
             widget.setText(value)
-        recent = "暂无记录"
+        recent = t("暂无记录")
         if not axis.following:
-            recent = "正在回看"
+            recent = t("正在回看")
         elif self.last_saved:
             fmt = "%H:%M:%S" if self.end - self.last_saved.minute < 1440 else "%m/%d %H:%M"
-            recent = "上次记录  " + clock(self.last_saved.timestamp, fmt)
-        scope = "设备推送" if seconds else "分钟记录"
-        self.saved.setText(f"{scope} {len(rows):,} 条   ·   {recent}")
+            recent = t("上次记录  {}", clock(self.last_saved.timestamp, fmt))
+        scope = t("设备推送" if seconds else "分钟记录")
+        self.saved.setText(t("{} {:,} 条", scope, len(rows)) + "   ·   " + recent)
 
     def tick(self):
+        t = self.t
         now = time.time()
         if int(now)//60 != self.end:
             self.refresh()
         elif self.minutes == 1 and self.isVisible() and not self.isMinimized():
             self.configure_axis()
         live = self.state == "live" and self.current and now-self.current.timestamp < 40
-        self.title.setText("实时读数" if live or not self.current else "上次读数")
+        self.title.setText(t("实时读数" if live or not self.current else "上次读数"))
         updated = ""
         if self.current:
             ts = self.current.timestamp
             fmt = "%H:%M:%S" if clock(ts, "%x") == clock(now, "%x") else "%m/%d %H:%M:%S"
-            updated = clock(ts, fmt) + "  更新"
+            updated = t("{}  更新", clock(ts, fmt))
         captions = {"retry": "等待重连", "scan": "连接中", "waiting": "等待读数", "paused": "已暂停",
                     "stopping": "断开中", "error": "采集异常"}
         if live:
             caption = "蓝牙已连接"
         else:
             caption = captions.get(self.state, "数据超时")
+        caption = t(caption)
         color = self.theme.accent if live else (
             self.theme.warning if self.state in ("retry", "error") else self.theme.muted)
         self.connection.setText(caption)
@@ -539,21 +628,21 @@ class Window(QWidget):
         if self.bt.property("status") != caption:
             self.bt.setPixmap(icon(glyph, color).pixmap(20, 20))
             self.bt.setProperty("status", caption)
-        self.connection.setToolTip(self.current.device if live else self.message)
+        self.connection.setToolTip(self.current.device if live else t(self.message))
         if not live and self.state != "paused":
-            detail = self.message if self.state != "live" else "正在等待新数据"
+            detail = t(self.message if self.state != "live" else "正在等待新数据")
             updated = "   ·   ".join(part for part in (updated, detail) if part)
         self.updated.setToolTip(updated)
         self.updated.setText(self.updated.fontMetrics().elidedText(
             updated, Qt.ElideRight, max(self.updated.width(), 100)))
         bars = self.current.battery if self.current and live else None
-        power = "—" if bars is None else f"{bars}/4 格"
+        power = "—" if bars is None else t("{}/4 格", bars)
         if self.power.text() != power:
             self.power.setText(power)
             color = self.theme.muted if bars is None else self.theme.danger if bars <= 1 else self.theme.accent
             glyph = ("empty", "low", "medium", "high", "full")[bars or 0]
             self.power_icon.setPixmap(icon("battery-" + glyph, color).pixmap(23, 23))
-            self.power.setToolTip("等待仪器报告电量" if bars is None else "检测仪电量，最多四格")
+            self.power.setToolTip(t("等待仪器报告电量" if bars is None else "检测仪电量，最多四格"))
         if self.tray:
             text = "Temtop M10+ · " + caption
             if self.current:
@@ -561,14 +650,14 @@ class Window(QWidget):
                 text += f"\nPM2.5  {r.pm25} µg/m³    CO₂  {r.co2} ppm"
                 text += f"\n{r.temperature} °C    {r.humidity}%    {clock(self.current.timestamp)}"
                 if bars is not None:
-                    text += f"\n检测仪电量  {power}"
+                    text += "\n" + t("检测仪电量") + "  " + power
             self.tray.setToolTip(text)
 
     def render_reading(self):
         stamp = self.current.timestamp if self.current else time.time()
-        self.guide_button.setText(" 分级标准 · " + season(stamp, self.climate_mode))
+        self.guide_button.setText(" " + self.t("分级标准") + " · " + self.t(season(stamp, self.climate_mode)))
         for card in self.cards:
-            card.set_reading(self.current, self.climate_mode)
+            card.set_reading(self.current, self.climate_mode, self.t)
 
     def on_status(self, state, message):
         if self.active and not self.quitting:
@@ -621,10 +710,10 @@ class Window(QWidget):
         glyph = "pause-fill" if self.active else "play-fill"
         self.toggle.setProperty("glyph", glyph)
         self.toggle.setIcon(icon(glyph, self.theme.ink))
-        self.toggle.setText(" " + text)
+        self.toggle.setText(" " + self.t(text))
         self.toggle.setEnabled(self.state != "stopping")
         if self.tray:
-            self.tray_action.setText(text)
+            self.tray_action.setText(self.t(text))
             self.tray_action.setData(("pause" if self.active else "play", False))
             self.tray_action.setEnabled(self.toggle.isEnabled())
 
@@ -648,6 +737,7 @@ class Window(QWidget):
                 QPoint(btn.width()-self.close_menu.width(), btn.height()+3)))
             return
         self.quitting = True
+        self.timer.stop()
         if self.worker:
             self.worker.stop()
             event.ignore()
@@ -679,24 +769,25 @@ class Window(QWidget):
 
     def on_sync(self, message, busy):
         self.sync_message, self.syncing = message, busy
-        self.records_button.setToolTip(message)
+        self.records_button.setToolTip(self.t(message))
         if not busy:
             self.refresh()
         elif self.dialog:
             self.dialog.update_status()
 
     def save_csv(self, instrument_only=False):
-        prefix = "Temtop_仪器_" if instrument_only else "Temtop_"
+        t = self.t
+        prefix = "Temtop_" + t("仪器") + "_" if instrument_only else "Temtop_"
         name = prefix + clock(time.time(), "%Y%m%d_%H%M%S") + ".csv"
         parent = self.dialog if instrument_only else self
         filename, _ = QFileDialog.getSaveFileName(
-            parent, "导出仪器记录" if instrument_only else "导出全部记录",
-            str(Path.home() / "Desktop" / name), "CSV 文件 (*.csv)"
+            parent, t("导出仪器记录" if instrument_only else "导出全部记录"),
+            str(Path.home() / "Desktop" / name), t("CSV 文件 (*.csv)")
         )
         if filename:
             try:
-                count = self.history.export(Path(filename), instrument_only, self.climate_mode)
+                count = self.history.export(Path(filename), instrument_only, self.climate_mode, t)
             except (OSError, ValueError, sqlite3.Error) as exc:
-                QMessageBox.warning(parent, "导出失败", str(exc))
+                QMessageBox.warning(parent, t("导出失败"), t(str(exc)))
             else:
-                QMessageBox.information(parent, "导出完成", f"已导出 {count:,} 条记录到\n{filename}")
+                QMessageBox.information(parent, t("导出完成"), t("已导出 {:,} 条记录到\n{}", count, filename))

@@ -5,6 +5,7 @@ from PyQt5.QtGui import QColor, QPainter, QPen
 from PyQt5.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QMenu, QWidget
 
 from charts import font, icon
+from i18n import ZH
 from theme import theme_for
 
 
@@ -25,7 +26,14 @@ class CompactMenu(QMenu):
     def entry(self, glyph, text, handler, *, danger=False):
         action = self.addAction(text, handler)
         action.setData((glyph, danger))
+        action.setProperty("source", text)
         return action
+
+    def retranslate(self, t):
+        for action in self.actions():
+            if not action.isSeparator():
+                action.setText(t(action.property("source")))
+        self.setFixedWidth(max(121, self.sizeHint().width()))
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -124,6 +132,7 @@ class TitleBar(QWidget):
         super().__init__(owner)
         owner.setWindowFlags(owner.windowFlags() | Qt.FramelessWindowHint)
         self.main = main
+        self.t = ZH
         self.setObjectName("header")
         self.setAttribute(Qt.WA_StyledBackground)
         self.setFixedHeight(56 if main else 44)
@@ -141,6 +150,7 @@ class TitleBar(QWidget):
         owner.installEventFilter(self)
         if not main:
             title = QLabel(owner.windowTitle())
+            owner.windowTitleChanged.connect(title.setText)
             title.setFont(font(16, 63))
             self.row.addWidget(title)
             self.row.addStretch()
@@ -158,6 +168,13 @@ class TitleBar(QWidget):
         self.dismiss = CaptionButton("close", "关闭", owner.close)
         controls.addWidget(self.dismiss)
         self.row.addLayout(controls)
+
+    def retranslate(self, t, tray=False):
+        self.t = t
+        if self.main:
+            self.minimum.describe(t("最小化"))
+            self.maximum.describe(t("还原" if self.window().isMaximized() else "最大化"))
+        self.dismiss.describe(t("收至托盘或退出程序" if tray else "关闭"))
 
     def maximize(self):
         w = self.window()
@@ -177,7 +194,7 @@ class TitleBar(QWidget):
     def eventFilter(self, owner, event):
         if event.type() in (QEvent.Resize, QEvent.Show, QEvent.WindowStateChange):
             if self.main and hasattr(self, "maximum"):
-                self.maximum.describe("还原" if owner.isMaximized() else "最大化")
+                self.maximum.describe(self.t("还原" if owner.isMaximized() else "最大化"))
                 self.maximum.update()
             w, h, e, c = owner.width(), owner.height(), 5, 9
             regions = [(0,c,e,h-2*c), (w-e,c,e,h-2*c), (c,0,w-2*c,e), (c,h-e,w-2*c,e),

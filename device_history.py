@@ -9,6 +9,7 @@ import logging
 import struct
 import time
 
+from i18n import Message
 from measurements import Sample, decode_values
 
 WRITE = "00010203-0405-0607-0809-0a0b0c0d2b11"
@@ -33,7 +34,7 @@ def record_count(frame: bytes) -> int:
         raise ValueError("仪器历史目录不完整")
     count, size = struct.unpack_from(">HH", frame, 15)
     if size != RECORD_SIZE:
-        raise ValueError(f"仪器记录长度为 {size}，无法识别")
+        raise ValueError(Message("仪器记录长度为 {}，无法识别", size))
     return count
 
 
@@ -91,8 +92,8 @@ class HistorySync:
             # Commit every chunk before advancing the device's history cursor.
             added += self.history.save_instrument(records)
             if total == count or total % 20 == 0:
-                self.report(f"正在读取仪器历史  {total} / {count}", True)
-        return f"仪器返回 {count} 条，本次新增 {added} 条"
+                self.report(Message("正在读取仪器历史  {} / {}", total, count), True)
+        return Message("仪器返回 {} 条，本次新增 {} 条", count, added)
 
     async def run(self, client, guid, name):
         self.responses = asyncio.Queue()
@@ -107,13 +108,14 @@ class HistorySync:
                 if initial:
                     await asyncio.sleep(0.35)
                     count = record_count(await self.query(client, guid, META))
-                    message = f"仪器有 {count} 条记录可同步" if count else "仪器暂无可同步记录"
+                    message = Message("仪器有 {} 条记录可同步", count) if count else "仪器暂无可同步记录"
                 else:
                     message = await self.download(client, guid, name)
             except TimeoutError:
                 message = "仪器历史查询超时，可重新同步"
             except (ValueError, OverflowError) as exc:
-                message = f"历史同步失败，{exc}"
+                reason = exc.args[0] if exc.args and isinstance(exc.args[0], Message) else Message(str(exc))
+                message = Message("历史同步失败，{}", reason)
             except Exception:
                 logger.exception("同步仪器历史失败")
                 message = "同步未完成，请稍后重试"

@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
+from i18n import ZH
 from quality import NAMES, grade, season
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -135,7 +136,7 @@ class History:
             )
             return [Sample(r[1], r[2], Reading(*r[3:9]), r[9], r[10]) for r in rows]
 
-    def export(self, path: Path, instrument_only=False, mode="自动") -> int:
+    def export(self, path: Path, instrument_only=False, mode="自动", t=ZH) -> int:
         if path.suffix.lower() != ".csv":
             raise ValueError("请选择扩展名为 .csv 的文件")
         count = 0
@@ -143,19 +144,20 @@ class History:
             "w", newline="", encoding="utf-8-sig"
         ) as f:
             writer = csv.writer(f)
-            writer.writerow(["本地时间", "设备", "来源", "PM2.5 (µg/m³)", "温度 (°C)",
-                             "相对湿度 (%)", "AQI", "CO₂ (ppm)", "TVOC (原始值)",
-                             *(name + " 等级" for name in NAMES.values()),
-                             "温湿度分级季节", "温度状态", "湿度状态", "电量 (格/4)"])
+            headers = ["本地时间", "设备", "来源", "PM2.5 (µg/m³)", "温度 (°C)",
+                       "相对湿度 (%)", "AQI", "CO₂ (ppm)", "TVOC (原始值)",
+                       *(t("{} 等级", name) for name in NAMES.values()),
+                       "温湿度分级季节", "温度状态", "湿度状态", "电量 (格/4)"]
+            writer.writerow(map(t, headers))
             sql = ("SELECT *, '仪器', NULL FROM instrument ORDER BY minute" if instrument_only
                    else "SELECT timeline.*, bars FROM timeline LEFT JOIN battery USING(minute) "
                         "ORDER BY timeline.minute")
             for row in db.execute(sql):
                 reading = Reading(*row[3:9])
-                levels = [grade(key, getattr(reading, key)).label for key in NAMES]
-                writer.writerow([datetime.fromtimestamp(row[1]).isoformat(" "), row[2], row[9],
-                                 *reading, *levels, season(row[1], mode),
-                                 grade("temperature", reading.temperature, row[1], mode).label,
-                                 grade("humidity", reading.humidity, row[1], mode).label, row[10]])
+                levels = [t(grade(key, getattr(reading, key)).label) for key in NAMES]
+                writer.writerow([datetime.fromtimestamp(row[1]).isoformat(" "), row[2], t(row[9]),
+                                 *reading, *levels, t(season(row[1], mode)),
+                                 t(grade("temperature", reading.temperature, row[1], mode).label),
+                                 t(grade("humidity", reading.humidity, row[1], mode).label), row[10]])
                 count += 1
         return count

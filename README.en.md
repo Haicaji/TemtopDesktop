@@ -22,21 +22,27 @@ python -s main.py
 
 Temtop Desktop scans automatically and remembers the device ID after receiving a valid reading. You only need to create the environment once. After that, double-click **启动监测.cmd** to start the app or bring its existing window to the front.
 
+After updating, quit any running copy from the tray with **退出程序** (Quit), then double-click **启动监测.cmd** to load the new version.
+
 ## Everyday use
 
-The desktop interface is in Simplified Chinese. The labels below match the controls you’ll see on screen.
+Select **EN** in the top-right corner to switch from Simplified Chinese to English. Select **中文** to switch back. Your choice takes effect immediately and is saved for next time.
 
 | Task | How to do it |
 | --- | --- |
 | View a trend | Select any reading card to plot that sensor’s values below. |
 | Change the theme | Select the moon in the title bar for dark mode or the sun for light mode. The app remembers your choice. |
 | Pause or resume | **暂停采集** (Pause) disconnects Bluetooth. **继续采集** (Resume) reconnects. |
-| Export all records | **导出 CSV** (Export CSV) saves the full merged minute history, including source, ratings, season used for temperature and humidity, and battery level. The file opens in Excel. |
+| Export all records | **导出 CSV** (Export CSV) saves the full merged minute history, including source, ratings, season, and battery level. Headers and text labels follow the interface language. Column order and readings stay the same. The file opens in Excel. |
 | Move or resize a window | Drag the title bar to move a window. Double-click the main title bar to maximize or restore, or drag an edge to resize. |
 
 ## Timeline
 
-Drag the chart or the slider below it to browse earlier readings. Use the mouse wheel for small adjustments or the left and right buttons to move one page at a time. With the slider focused, use the arrow keys, Home, or End. Move the slider all the way to the right or select **回到最新** (Back to latest) to follow new readings again.
+Select **How to scroll** beside the chart title for a quick reminder.
+
+1. Select **15 min**. Drag the chart **right** or the slider **left** to see earlier readings. Reverse the motion to see newer readings.
+2. Scroll over the chart for small adjustments. Use the buttons beside the slider to move one page at a time. In the 15-minute view, the left button goes back 15 minutes.
+3. Select **Go live** or drag the slider all the way to the right to follow new readings. With the slider focused, use the arrow keys for small steps, Home for the oldest readings, or End for the latest.
 
 The minimum, average, maximum, and count cover only valid readings in the visible interval. Hover over a point to see its timestamp, value, and rating. Switching sensors keeps the selected interval. The cards above continue to show the latest readings and a 15-minute preview.
 
@@ -45,7 +51,7 @@ The minimum, average, maximum, and count cover only valid readings in the visibl
 | 1 minute | A 60-second window of live device updates. You can scroll back through the last 900 sample timestamps cached during this session. |
 | 15 minutes, 1 hour, 6 hours, 24 hours, 7 days | Saved minute records. The 15-minute view labels every minute. |
 
-Switching between the live and saved views returns to the latest readings. The slider is disabled when all available readings already fit in the current window.
+Switching between the live and saved views returns to the latest readings. When all records fit, a message replaces the slider. Try a shorter interval. If you have less than 15 minutes of saved data, keep recording or sync older device records.
 
 ## System tray and battery
 
@@ -89,7 +95,7 @@ Temperature labels are **偏低** (Low), **范围内** (In range), and **偏高*
 
 [Table 1 of GB/T 18883—2022, Standards for Indoor Air Quality](https://www.ndcpa.gov.cn/doc/ucap/1625444428300685312/document/20230607/ZgwODgwF.pdf#page=6) covers winter and summer only. The app uses residential design ranges from the [Tianjin Eco-City guidelines for ultra-low-energy residential buildings, commentary on §3.1.1](https://www.eco-city.gov.cn/u/cms/www/202009/10152445x0q1.pdf#page=7) for spring and autumn. The month assignments and the use of these ranges in spring and autumn are app defaults.
 
-Open **分级标准 → 温湿度分级 → 适用季节** (Rating guide → Temperature and humidity → Season). **自动** (Automatic) uses each record’s local month. Choose **冬季** (Winter), **春秋季** (Spring and autumn), or **夏季** (Summer) to use one season for all cards, historical records, chart tooltips, and exports. This leaves raw readings unchanged. The app saves the season and theme in `data/settings.ini`.
+Open **Ratings → Temperature and humidity → Season**. **Automatic** uses each record’s local month. Choose **Winter**, **Spring / fall**, or **Summer** to use one season for all cards, historical records, chart tooltips, and exports. This leaves raw readings unchanged. The app saves the language, season, and theme in `data/settings.ini`.
 
 ## Local data
 

@@ -17,6 +17,7 @@ from PyQt5.QtTest import QTest
 
 from charts import visible_indices
 from desktop import Window
+from i18n import EN, ZH, Message
 from measurements import History, Sample, Reading
 from theme import DARK, LIGHT
 
@@ -156,6 +157,80 @@ class TestWindow(unittest.TestCase):
         indices = visible_indices(times, values, 0, 99, 4)
         self.assertTrue({0, 12, 13, 50, 51, 98}.issubset(indices))
         self.assertLess(len(indices), 15)
+
+    def test_language_switch_preserves_view_and_settings(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        history = History(Path(tmp.name) / "test.db")
+        now = int(time.time())
+        sample = Sample(now, "test", Reading(3, 21.3, 65, 50, 600, 43), battery=2)
+        history.save(sample)
+        history.save_instrument([sample._replace(timestamp=now-7200)])
+        with patch("desktop.time.time", return_value=now), patch("desktop.QSystemTrayIcon") as tray:
+            tray.isSystemTrayAvailable.return_value = True
+            w = self.prepare_window(history)
+            w.on_status("live", "蓝牙已连接")
+            w.guide.mode.setCurrentText("春秋季")
+            w.cards[4].click()
+            w.previous.click()
+            before = w.chart.end
+            w.show_records()
+            w.on_sync(Message("正在读取仪器历史  {} / {}", 2, 4), True)
+            w.language_button.click()
+            self.assertEqual(w.t, EN)
+            self.assertEqual(w.chart.end, before)
+            self.assertEqual(w.chart_title.text(), "Temperature history")
+            self.assertEqual(w.power.text(), "2/4 bars")
+            self.assertIn("In range", w.cards[4].accessibleDescription())
+            self.assertIn("Spring / fall", w.cards[4].toolTip())
+            self.assertEqual(w.guide.mode.currentData(), "春秋季")
+            self.assertEqual(w.guide.mode.currentText(), "Spring / fall")
+            self.assertEqual(w.dialog.mode.currentText(), "Device history")
+            self.assertEqual(w.dialog.status.text(), "Reading device history  2 / 4")
+            model = w.dialog.model
+            self.assertEqual(model.headerData(0, Qt.Horizontal, Qt.DisplayRole), "Local time")
+            self.assertEqual(model.data(model.index(0, 1), Qt.DisplayRole), "Device")
+            self.assertIn("Humid", model.data(model.index(0, 7), Qt.DisplayRole))
+            self.assertEqual(w.tray_action.text(), "Pause")
+            self.assertEqual(w.close_menu.actions()[0].text(), "Hide in tray")
+            w.dialog.close()
+            w.on_status("retry", Message("{}，{} 秒后重试", Message("蓝牙链路已断开"), 2))
+            self.assertEqual(w.connection.toolTip(), "Bluetooth disconnected. Retrying in 2 s")
+            w.hide()
+            reopened = self.prepare_window(history)
+            self.assertEqual(reopened.t, EN)
+            self.assertEqual(reopened.climate_mode, "春秋季")
+            reopened.guide.mode.setCurrentText("Summer")
+            self.assertEqual(reopened.climate_mode, "夏季")
+            reopened.language_button.click()
+            self.assertEqual(reopened.t, ZH)
+            self.assertEqual(reopened.guide.mode.currentText(), "夏季")
+            self.assertEqual(reopened.cards[4].grade.label, "偏低")
+
+    def test_timeline_help_and_unavailable_intervals(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        history = History(Path(tmp.name) / "test.db")
+        now = int(time.time())
+        with patch("desktop.time.time", return_value=now):
+            w = self.prepare_window(history)
+            self.assertTrue(w.timeline_hint.isVisible())
+            self.assertEqual(w.timeline_hint.text(), "暂无记录")
+            w.ranges.button(1).click()
+            self.assertEqual(w.timeline_hint.text(), "等待设备推送")
+            sample = Sample(now-1800, "test", Reading(5, 20, 60, 50, 600, 10))
+            history.save_instrument([sample])
+            w.refresh()
+            w.ranges.button(60).click()
+            self.assertIn("更短", w.timeline_hint.text())
+            w.language_button.click()
+            self.assertIn("shorter", w.timeline_hint.text())
+            w.ranges.button(15).click()
+            self.assertTrue(w.timeline.isVisible())
+            self.assertFalse(w.timeline_hint.isVisible())
+            with patch("desktop.QToolTip.showText") as show:
+                w.chart_help.click()
+                self.assertIn("drag the chart right", show.call_args.args[1])
 
     def test_desktop(self):
         async def simulate(history, status, received, sync):

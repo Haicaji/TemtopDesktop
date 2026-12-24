@@ -10,6 +10,7 @@ from PyQt5.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, 
 from PyQt5.QtWidgets import QAbstractButton, QScrollBar, QWidget
 import qtawesome as qta
 
+from i18n import ZH
 from measurements import Sample
 from quality import grade, legend, season
 from theme import LIGHT, theme_for
@@ -145,6 +146,7 @@ class SensorCard(QAbstractButton):
     def __init__(self, metric: Metric):
         super().__init__()
         self.metric = metric
+        self.t = ZH
         self.value = "—"
         self.grade = None
         self.setCheckable(True)
@@ -159,13 +161,15 @@ class SensorCard(QAbstractButton):
         self.values = []
         self.end = 0
 
-    def set_reading(self, sample, mode="自动"):
+    def set_reading(self, sample, mode="自动", t=ZH):
+        self.t = t
+        self.setAccessibleName(t(self.metric.title))
         self.value = self.metric.text(sample)
         self.grade = grade(self.metric.key, self.metric.value(sample), sample.timestamp, mode) if sample else None
-        quality = self.grade.label if self.grade else ""
-        self.setAccessibleDescription(f"{self.value} {self.metric.unit} {quality}")
-        self.setToolTip(f"查看{self.metric.title}历史趋势 · 小图显示最近 15 分钟\n"
-                        + legend(self.metric.key, sample.timestamp if sample else None, mode))
+        quality = t(self.grade.label) if self.grade else ""
+        self.setAccessibleDescription(f"{self.value} {t(self.metric.unit)} {quality}")
+        self.setToolTip(t("查看{}历史趋势 · 小图显示最近 15 分钟", t(self.metric.title)) + "\n"
+                        + legend(self.metric.key, sample.timestamp if sample else None, mode, t))
         self.update()
 
     def set_series(self, samples, end):
@@ -201,12 +205,14 @@ class SensorCard(QAbstractButton):
         top = int((h - 72) / 2)
         (self.on_icon if active else self.icons[theme.dark]).paint(p, pad, top, 21, 21)
         p.setPen(QColor("#dffff8" if active else theme.muted))
-        p.setFont(font(15, QFont.DemiBold))
-        p.drawText(QRectF(pad+28, top-2, w-55, 25), Qt.AlignVCenter, self.metric.title)
+        title = self.t(self.metric.title)
+        p.setFont(font(14 if w < 270 else 15, QFont.DemiBold))
+        p.drawText(QRectF(pad+28, top-2, w-55, 25), Qt.AlignVCenter, title)
         if self.grade:
             level = theme.grade(self.grade)
             p.setFont(font(13, QFont.DemiBold))
-            width = 33 + p.fontMetrics().horizontalAdvance(level.label)
+            rating = self.t(level.label)
+            width = 33 + p.fontMetrics().horizontalAdvance(rating)
             badge = QRectF(w-pad-width+2, top-2, width, 25)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(level.tint))
@@ -214,7 +220,7 @@ class SensorCard(QAbstractButton):
             p.setBrush(QColor(level.light))
             p.drawEllipse(QPointF(badge.left()+12, badge.center().y()), 4.6, 4.6)
             p.setPen(QColor(level.ink))
-            p.drawText(badge.adjusted(21, -1, -5, 0), Qt.AlignVCenter, level.label)
+            p.drawText(badge.adjusted(21, -1, -5, 0), Qt.AlignVCenter, rating)
         p.setFont(font(36 if h >= 100 else 32, QFont.DemiBold, "Segoe UI"))
         p.setPen(QColor("white" if active else theme.ink))
         base = top + 66
@@ -222,8 +228,9 @@ class SensorCard(QAbstractButton):
         unit_x = pad + p.fontMetrics().horizontalAdvance(self.value) + 8
         p.setFont(font(13, QFont.Medium))
         p.setPen(QColor("#b7e4de" if active else theme.muted))
-        p.drawText(unit_x, base - 1, self.metric.unit)
-        left = max(unit_x + p.fontMetrics().horizontalAdvance(self.metric.unit) + 12, w * 0.57)
+        unit = self.t(self.metric.unit)
+        p.drawText(unit_x, base - 1, unit)
+        left = max(unit_x + p.fontMetrics().horizontalAdvance(unit) + 12, w * 0.57)
         if self.values and w - left > 58:
             lo = min(v for _, v in self.values)
             hi = max(v for _, v in self.values)
@@ -287,6 +294,7 @@ class Trend(QWidget):
         self.start, self.end = 0, 14
         self.seconds = False
         self.mode = "自动"
+        self.t = ZH
 
     def set_series(self, metric, samples: list[Sample], start, end, seconds=False, can_pan=False):
         self.metric, self.samples = metric, samples
@@ -365,7 +373,7 @@ class Trend(QWidget):
             p.drawText(QRectF(x(m)-32, frame.bottom()+10, 64, 20), Qt.AlignCenter, label)
         if not self.samples:
             p.setFont(font(14))
-            p.drawText(frame, Qt.AlignCenter, "这段时间还没有记录")
+            p.drawText(frame, Qt.AlignCenter, self.t("这段时间还没有记录"))
             return
         metric = self.metric
         color = metric.stroke(theme)
@@ -411,14 +419,14 @@ class Trend(QWidget):
         p.setBrush(QColor(color))
         p.drawEllipse(point, 5, 5)
         sample = self.samples[index]
-        text = f"{clock(sample.timestamp, '%m/%d %H:%M:%S')}    {metric.text(sample)} {metric.unit}"
+        text = f"{clock(sample.timestamp, '%m/%d %H:%M:%S')}    {metric.text(sample)} {self.t(metric.unit)}"
         level = grade(metric.key, metric.value(sample), sample.timestamp, self.mode)
         if level:
-            text += "  " + level.label
+            text += "  " + self.t(level.label)
             if metric.key in ("temperature", "humidity"):
-                text += " · " + season(sample.timestamp, self.mode)
+                text += " · " + self.t(season(sample.timestamp, self.mode))
         if not self.seconds:
-            text += "    " + sample.source
+            text += "    " + self.t(sample.source)
         p.setFont(font(13, QFont.Medium))
         width = p.fontMetrics().horizontalAdvance(text) + 26
         left = min(max(0, point.x()-width/2), self.width()-width)

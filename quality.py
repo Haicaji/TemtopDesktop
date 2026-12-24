@@ -3,6 +3,8 @@
 from datetime import datetime
 from typing import NamedTuple
 
+from i18n import ZH
+
 
 class Grade(NamedTuple):
     label: str
@@ -76,11 +78,11 @@ def format_range(low, high):
     return f"{low}–{high}"
 
 
-def legend(key, timestamp=None, mode="自动"):
+def legend(key, timestamp=None, mode="自动", t=ZH):
     if key in ("temperature", "humidity"):
         suffix = " °C" if key == "temperature" else "%"
         names = [season(timestamp, mode)] if timestamp is not None else CLIMATE
-        return "    ".join(f"{name} {format_range(*CLIMATE[name][key])}{suffix}"
+        return "    ".join(f"{t(name)} {format_range(*CLIMATE[name][key])}{suffix}"
                            for name in names)
-    return "    ".join(f"{level.label} {format_range(*bounds)}"
+    return "    ".join(f"{t(level.label)} {format_range(*bounds)}"
                        for level, bounds in zip(GRADES, RANGES.get(key, ())))

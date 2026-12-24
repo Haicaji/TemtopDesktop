@@ -8,6 +8,7 @@ import time
 from bleak import BleakClient, BleakScanner
 
 from device_history import HistorySync, META, CHUNK, WRITE, CURRENT, request
+from i18n import Message
 from measurements import NOTIFY, History, Sample, decode
 
 logger = logging.getLogger(__name__)
@@ -179,7 +180,7 @@ async def collect(history: History, status, received, sync=None):
         except Exception:
             logger.exception("蓝牙异常")
             reason = "连接失败，请检查电脑蓝牙和设备状态"
-        status("retry", f"{reason}，{delay} 秒后重试")
+        status("retry", Message("{}，{} 秒后重试", Message(reason), delay))
         await asyncio.sleep(delay)
         delay = min(5, delay * 2)
 
