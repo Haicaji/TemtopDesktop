@@ -43,6 +43,22 @@ class TestWindow(unittest.TestCase):
         self.addCleanup(window.exit_app)
         return window
 
+    def test_picker_arrows_open_the_native_popups(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        w = self.prepare_window(History(Path(tmp.name) / "test.db"))
+        w.guide_button.click()
+        mode = w.guide.mode
+        QTest.mouseClick(mode, Qt.LeftButton, pos=QPoint(mode.width()-12, mode.height()//2))
+        self.assertTrue(mode.view().isVisible())
+        QTest.keyClick(mode.view(), Qt.Key_Escape)
+        w.guide.close()
+        w.show_records()
+        day = w.dialog.day
+        QTest.mouseClick(day, Qt.LeftButton, pos=QPoint(day.width()-12, day.height()//2))
+        self.assertTrue(day.calendarWidget().isVisible())
+        QTest.keyClick(day.calendarWidget(), Qt.Key_Escape)
+
     def test_scroll_history_and_follow(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

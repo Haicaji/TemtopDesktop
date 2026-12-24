@@ -15,7 +15,6 @@ class Theme:
     surface: str
     inset: str
     border: str
-    edge: str
     ink: str
     muted: str
     accent: str
@@ -58,14 +57,14 @@ class Theme:
 
 LIGHT = Theme(
     dark=False, canvas="#f3f7f8", surface="#ffffff", inset="#edf3f4",
-    border="#dbe5e7", edge="#bdcfd2", ink="#152e36", muted="#526c76",
+    border="#dbe5e7", ink="#152e36", muted="#526c76",
     accent="#007469", hover="#e5f3ef", primary="#006f65", pressed="#005d56",
     warning="#995314", danger="#af2939", danger_bg="#feecec", disabled="#738990",
     handle="#779c9d", selected="#d7f0ed", tooltip="#18353d",
 )
 DARK = Theme(
     dark=True, canvas="#0f161d", surface="#19232d", inset="#212f3b",
-    border="#30404c", edge="#415664", ink="#e3eef4", muted="#a4b9c6",
+    border="#30404c", ink="#e3eef4", muted="#a4b9c6",
     accent="#62dec5", hover="#243f43", primary="#087869", pressed="#006659",
     warning="#f4b976", danger="#ff939f", danger_bg="#502b37", disabled="#8399a8",
     handle="#7c9ca8", selected="#214b50", tooltip="#314854",
@@ -87,39 +86,36 @@ def theme_for(widget):
 
 
 STYLE = Template("""
-QWidget#window, QDialog { background: $canvas; border: 1px solid $edge; }
+QWidget#window { background: $canvas; }
+QDialog { background: $canvas; border: 1px solid $border; }
 QDialog#guide { background: $surface; }
-QWidget#header { background: $surface; border-bottom: 1px solid $border; }
-QDialog#records QWidget#header { background: transparent; }
+QWidget#window > QWidget#header { background: $surface; }
 QLabel { background: transparent; color: $ink; }
 QLabel#muted { color: $muted; }
-QLabel#warning { color: $warning; }
-QFrame#separator { background: $border; }
-QWidget#history { background: $surface; border: 1px solid $border; border-radius: 15px; }
-QWidget#range { background: $inset; border-radius: 9px; }
-QPushButton { background: $surface; color: $ink; border: 1px solid $border;
-              border-radius: 8px; padding: 0px 13px; font-size: 13px; }
-QPushButton:hover { background: $hover; border-color: $accent; }
+QWidget#history { background: $surface; border-radius: 15px; }
+QPushButton { background: transparent; color: $ink; border: 1px solid transparent;
+              border-radius: 8px; padding: 0 10px; font-size: 13px; }
+QPushButton:hover { background: $hover; color: $accent; }
 QPushButton:disabled { color: $disabled; }
-QPushButton#primary { background: $primary; border-color: $primary; color: white; }
+QPushButton#primary { background: $primary; color: white; padding: 0 13px; }
 QPushButton#primary:hover { background: $pressed; }
-QPushButton#primary:disabled { background: $inset; border-color: $inset; color: $disabled; }
-QPushButton#period, QPushButton#flat { background: transparent; border: 1px solid transparent;
-                     color: $muted; font-size: 13px; padding: 0px 12px; border-radius: 7px; }
-QPushButton#flat { padding: 0 4px; color: $ink; }
-QPushButton#flat:hover, QPushButton#period:hover { background: $hover; color: $accent; }
-QPushButton#period:checked { background: $surface; border-color: $border;
-                             color: $accent; font-weight: bold; }
+QPushButton#primary:disabled { background: $inset; color: $disabled; }
+QPushButton#flat { padding: 0 4px; }
+QPushButton#period { color: $muted; padding: 0 12px; }
+QPushButton#period:checked { background: $selected; color: $accent; font-weight: bold; }
 QPushButton#flat:disabled { color: $muted; }
-QPushButton:focus, QPushButton#flat:focus, QPushButton#period:focus { border: 1px solid $accent; }
+QPushButton:focus, QComboBox:focus, QDateEdit:focus { background: $selected; }
+QPushButton#period:checked:focus { border-color: $accent; }
+QPushButton#primary:focus { border-color: $ink; }
 QPushButton:pressed { padding-top: 2px; }
 QToolTip { color: white; background: $tooltip; padding: 5px; border: none; }
 QTableView { color: $ink; background: $surface; alternate-background-color: $inset;
-             border: 1px solid $border; selection-background-color: $selected;
-             selection-color: $ink; }
-QHeaderView::section { background: $border; color: $ink; border: none; }
-QComboBox, QDateEdit { padding: 5px; background: $surface; color: $ink;
-                       border: 1px solid $edge; border-radius: 6px; }
+             border: none; selection-background-color: $selected; selection-color: $ink; }
+QHeaderView::section { background: $inset; color: $muted; border: none; }
+QComboBox, QDateEdit { padding: 5px 8px; background: $inset; color: $ink;
+                       border: 1px solid transparent; border-radius: 7px; }
+QComboBox:hover, QDateEdit:hover { background: $hover; }
+QComboBox::drop-down, QDateEdit::drop-down { border: none; width: 24px; }
 QComboBox QAbstractItemView, QCalendarWidget QMenu { background: $surface; color: $ink;
               selection-color: $ink; selection-background-color: $selected; }
 QCalendarWidget QWidget#qt_calendar_navigationbar, QCalendarWidget QToolButton {

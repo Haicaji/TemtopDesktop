@@ -40,7 +40,7 @@ class CompactMenu(QMenu):
         p.setRenderHint(QPainter.Antialiasing)
         theme = theme_for(self)
         p.setBrush(QColor(theme.surface))
-        p.setPen(QColor(theme.edge))
+        p.setPen(QColor(theme.border))
         p.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 9, 9)
         p.setFont(font(12))
         for action in self.actions():

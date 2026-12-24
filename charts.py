@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 from PyQt5.QtCore import Qt, QRectF, QPointF, QSignalBlocker, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
-from PyQt5.QtWidgets import QAbstractButton, QScrollBar, QWidget
+from PyQt5.QtWidgets import QAbstractButton, QLabel, QScrollBar, QWidget
 import qtawesome as qta
 
 from i18n import ZH
@@ -54,6 +54,16 @@ def font(size, weight=QFont.Normal, family="Microsoft YaHei UI"):
 
 def icon(glyph, color=LIGHT.ink):
     return qta.icon("ph." + glyph, color=color, color_disabled="#94a6ac")
+
+
+def setup_picker(widget):
+    widget.setFixedSize(130, 34)
+    # Qt hides the native arrow when the drop-down border is removed.
+    arrow = QLabel(widget)
+    arrow.setPixmap(icon("caret-down-bold", LIGHT.disabled).pixmap(14, 14))
+    arrow.setAttribute(Qt.WA_TransparentForMouseEvents)
+    arrow.setAlignment(Qt.AlignCenter)
+    arrow.setGeometry(widget.width() - 24, 0, 24, widget.height())
 
 
 def translucent(color, alpha):
@@ -184,22 +194,14 @@ class SensorCard(QAbstractButton):
         active = self.isChecked()
         theme = theme_for(self)
         w, h = r.width(), r.height()
-        border = theme.accent if self.underMouse() else theme.border
-        if active:
-            bg = QLinearGradient(0, 0, w, h)
-            bg.setColorAt(0, QColor("#123f43" if theme.dark else "#064f50"))
-            bg.setColorAt(1, QColor("#125e57" if theme.dark else "#00786b"))
-            p.setBrush(bg)
-            p.setPen(QPen(QColor("#35897e"), 1) if theme.dark else Qt.NoPen)
-        else:
-            p.setBrush(QColor(theme.surface))
-            p.setPen(QPen(QColor(border), 1))
+        background = theme.hover if self.underMouse() else theme.surface
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(theme.primary if active else background))
         p.drawRoundedRect(r, 15, 15)
-        if self.hasFocus() and self.focusPolicy() != Qt.NoFocus and self.window().focusWidget() is self:
-            if self.property("keyboardFocus"):
-                p.setBrush(Qt.NoBrush)
-                p.setPen(QPen(QColor("#42baa5"), 2))
-                p.drawRoundedRect(r.adjusted(3, 3, -3, -3), 12, 12)
+        if self.hasFocus() and self.property("keyboardFocus"):
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor("white" if active else theme.accent), 2))
+            p.drawRoundedRect(r.adjusted(3, 3, -3, -3), 12, 12)
 
         pad = 19 if w >= 270 else 15
         top = int((h - 72) / 2)

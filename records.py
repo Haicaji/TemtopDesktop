@@ -7,7 +7,7 @@ from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import (QDateEdit, QDialog, QHeaderView, QHBoxLayout, QLabel,
                              QMessageBox, QPushButton, QTableView, QVBoxLayout)
 
-from charts import METRICS, clock, icon
+from charts import METRICS, clock, icon, setup_picker
 from i18n import EN, ZH
 from measurements import HistoryRow
 from quality import grade, legend
@@ -109,7 +109,7 @@ class RecordsDialog(QDialog):
         self.day.setCalendarPopup(True)
         self.day.setMinimumDate(QDate(2000, 1, 1))
         self.day.setMaximumDate(QDate.currentDate())
-        self.day.setFixedSize(130, 34)
+        setup_picker(self.day)
         self.today = QPushButton()
         self.previous.clicked.connect(lambda: self.day.setDate(self.day.date().addDays(-1)))
         self.next.clicked.connect(lambda: self.day.setDate(self.day.date().addDays(1)))

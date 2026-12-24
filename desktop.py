@@ -9,11 +9,11 @@ import time
 
 from PyQt5.QtCore import Qt, QThread, QTimer, QSize, QSettings, QPoint, pyqtSignal
 from PyQt5.QtWidgets import (
-    QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout,
     QLabel, QMessageBox, QPushButton, QSystemTrayIcon, QToolTip, QVBoxLayout, QWidget, QSizePolicy,
 )
 
-from charts import METRICS, SensorCard, TimeAxis, Trend, clock, font, icon
+from charts import METRICS, SensorCard, TimeAxis, Trend, clock, font, icon, setup_picker
 from collector import collect
 from device_history import HistorySync
 from i18n import EN, ZH, TIMELINE_HELP, language
@@ -67,13 +67,6 @@ def label(text="", size=13, role="", bold=False):
     if role:
         widget.setObjectName(role)
     return widget
-
-
-def line(height=20):
-    bar = QFrame()
-    bar.setFixedSize(1, height)
-    bar.setObjectName("separator")
-    return bar
 
 
 def button(text, glyph, callback, primary=False):
@@ -130,7 +123,7 @@ class QualityGuide(QDialog):
         for mode in MODES:
             self.mode.addItem(mode, mode)
         self.mode.setCurrentIndex(self.mode.findData(parent.climate_mode))
-        self.mode.setFixedSize(130, 32)
+        setup_picker(self.mode)
         self.mode.currentIndexChanged.connect(lambda: parent.change_mode(self.mode.currentData()))
         row.addWidget(self.mode)
         box.addLayout(row)
@@ -164,8 +157,7 @@ class QualityGuide(QDialog):
         self.setPalette(theme.palette())
         for text, grade in zip(self.levels, GRADES):
             level = theme.grade(grade)
-            text.setStyleSheet(f"color: {level.ink}; background: {level.tint};"
-                               f"border-bottom: 3px solid {level.light}; padding: 5px;")
+            text.setStyleSheet(f"color: {level.ink}; background: {level.tint}; border-radius: 7px;")
 
 
 class Window(QWidget):
@@ -198,7 +190,7 @@ class Window(QWidget):
         self.metric = METRICS[0]
         self.tray = None
         root = QVBoxLayout(self)
-        root.setContentsMargins(1, 1, 1, 1)
+        root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
         root.addWidget(self.header())
         body = QVBoxLayout()
@@ -263,9 +255,7 @@ class Window(QWidget):
         model = label("M10+", role="muted")
         model.setFont(font(16, 63, "Segoe UI"))
         row.addWidget(model)
-        row.addSpacing(8)
-        row.addWidget(line(23))
-        row.addSpacing(4)
+        row.addSpacing(18)
         self.bt = QLabel()
         row.addWidget(self.bt)
         self.connection = label()
@@ -288,7 +278,7 @@ class Window(QWidget):
         self.theme_button.setFixedSize(34, 32)
         self.theme_button.setObjectName("flat")
         row.addWidget(self.theme_button)
-        row.addWidget(line(18))
+        row.addSpacing(8)
         self.bar.add_controls()
         return self.bar
 
@@ -384,10 +374,7 @@ class Window(QWidget):
         self.chart_help.setIconSize(QSize(16, 16))
         top.addWidget(self.chart_help)
         top.addStretch()
-        selector = QWidget()
-        selector.setObjectName("range")
-        buttons = QHBoxLayout(selector)
-        buttons.setContentsMargins(3, 3, 3, 3)
+        buttons = QHBoxLayout()
         buttons.setSpacing(2)
         self.ranges = QButtonGroup(self)
         for n, title in [(1, "1 分钟"), (15, "15 分钟"), (60, "1 小时"), (360, "6 小时"),
@@ -402,7 +389,7 @@ class Window(QWidget):
             buttons.addWidget(btn)
             self.ranges.addButton(btn, n)
         self.ranges.idClicked.connect(self.set_period)
-        top.addWidget(selector)
+        top.addLayout(buttons)
         box.addLayout(top)
         self.chart = Trend()
         box.addWidget(self.chart, 1)
