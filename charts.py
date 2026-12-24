@@ -373,7 +373,7 @@ class Trend(QWidget):
             p.drawText(QRectF(x(m)-32, frame.bottom()+10, 64, 20), Qt.AlignCenter, label)
         if not self.samples:
             p.setFont(font(14))
-            empty = ("这一分钟没有推送，可在「历史记录 → 逐条推送」回看"
+            empty = ("这一分钟没有推送，可在「历史记录」中双击记录回看"
                      if self.seconds else "这段时间还没有记录")
             p.drawText(frame, Qt.AlignCenter, self.t(empty))
             return

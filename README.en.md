@@ -53,11 +53,13 @@ The minimum, average, maximum, and count cover only valid readings in the visibl
 
 Switching between individual readings and minute summaries returns to the latest readings. When all records fit, a message replaces the slider. Try a shorter interval. If you have less than 15 minutes of saved data, keep recording or sync older device records.
 
-## Review individual readings
+## Review readings by date
 
-Open **History → All readings** and choose a date. Each valid reading received by the PC appears with a timestamp down to the second, newest first. Double-click a row to open the corresponding 1-minute chart. **Export day's readings** saves all individual readings for that date. The main **Export CSV** button still exports minute summaries.
+Open **History** to see today's readings, newest first. Use the arrows to move one day at a time, pick a date, or select **Today** to return to the current day.
 
-If you restart after more than 60 seconds, the live chart can be empty until the next reading. Use the date picker in **All readings** to find earlier data. Individual readings are available from the first run of this version onward. Older minute records remain available in **Minute details**.
+- The list shows every individual PC reading. For minutes without individual readings, it shows a saved minute record from an older version or a synced device record, in that order. It skips empty minutes.
+- **Double-click a row** to review the reading. Individual readings open the **1 min** chart. Minute records open the **15 min** chart. You can find previous readings here even when the live chart is empty after restarting.
+- **Export day** saves the selected date's list as CSV. To save only individual PC readings, choose **More → Export day’s PC readings only**. The main **Export CSV** button still saves minute summaries across all dates.
 
 ## System tray and battery
 
@@ -70,11 +72,11 @@ If you restart after more than 60 seconds, the live chart can be empty until the
 
 **Syncing advances the monitor’s read position.** The mobile app may no longer be able to retrieve those records. The monitor may also return the last batch again.
 
-1. Open **历史记录 → 仪器历史** (History → Device history) to review records already saved on your PC. Each connection checks how many records are available on the monitor.
-2. Select **立即同步** (Sync now) to download them. The app saves each valid batch and removes duplicates by minute. It leaves the device’s recording interval and stored data unchanged. If a sync is interrupted, start it again.
-3. Select **导出仪器记录** (Export device records) to save only the monitor’s history as CSV.
+1. Open **History**. Each connection checks how many records are available on the monitor. Look in the lower right for the result.
+2. Select **More → Sync device history** and confirm to download the records. The app saves each valid batch and removes duplicates by minute. It leaves the device’s recording interval and stored data unchanged. If a sync is interrupted, start it again.
+3. Select **More → Export device history** to save all device records as CSV, including those that overlap PC readings.
 
-For a daily view, open **历史记录 → 逐分钟明细** (History → Minute details) and choose a date. The app interprets timestamps in the PC’s local time zone. Device records use the monitor’s own clock. When both sources have a reading for the same minute, charts, daily details, and the main CSV export use the PC reading. The original device reading remains available separately.
+The app interprets timestamps in the PC’s local time zone. Device records use the monitor’s own clock. When both sources have a reading for the same minute, charts, the daily list, and the main CSV export use the PC reading. The original device reading remains available separately.
 
 The test unit returned one sample per hour. Actual intervals depend on the monitor. A reported interval of zero can still accompany stored records. Missing minutes stay empty, and the chart leaves gaps in the line.
 

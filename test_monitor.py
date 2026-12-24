@@ -159,6 +159,30 @@ class TestMonitor(unittest.TestCase):
         self.assertEqual(upgraded.recent(1, 1), [old])
         self.assertEqual(upgraded.pushes(0, 119), [new])
 
+    def test_day_history_and_csv_use_one_row_per_real_reading(self):
+        old = Sample(75, "test", self.reading, battery=2)
+        self.db.save(old)
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("DROP TABLE pushes")  # Simulate a database from the minute-only version.
+        history = History(self.path)
+        history.save_instrument([old._replace(timestamp=ts) for ts in (0, 60, 120, 180, 240)])
+        first = old._replace(timestamp=125, stream_start=True)
+        second = first._replace(battery=1, stream_start=False)
+        last = second._replace(timestamp=179)
+        for packet in (first, second, last):
+            history.save(packet)
+        rows = history.day_records(60, 239)
+        self.assertEqual([r.sample for r in rows[:4]], [old, first, second, last])
+        self.assertEqual(rows[-1].sample, old._replace(timestamp=180, source="仪器", battery=None))
+        self.assertEqual([r.is_push for r in rows], [False, True, True, True, False])
+        path = self.path.with_suffix(".csv")
+        self.assertEqual(history.export(path, day_range=(60, 239)), len(rows))
+        with path.open(encoding="utf-8-sig", newline="") as f:
+            exported = list(csv.reader(f))[1:]
+        self.assertEqual([r[2] for r in exported], [r.sample.source for r in rows])
+        self.assertEqual([r[-1] for r in exported], ["2", "2", "1", "1", ""])
+        self.assertEqual(len(history.instrument()), 5)
+
     def test_push_and_minute_commit_together(self):
         with closing(sqlite3.connect(self.path)) as db:
             db.execute("""CREATE TRIGGER fail_sample BEFORE INSERT ON samples

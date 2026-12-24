@@ -12,7 +12,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PyQt5.QtCore import QDate, QEvent, QPoint, QPointF, Qt
 from PyQt5.QtGui import QFontDatabase, QMouseEvent, QWheelEvent
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtWidgets import QApplication, QComboBox, QMessageBox
 from PyQt5.QtTest import QTest
 
 from charts import visible_indices
@@ -134,10 +134,10 @@ class TestWindow(unittest.TestCase):
             w.show_records()
             model = w.dialog.model
             cell = model.index(0, 6)
-            light_bg = model.data(cell, Qt.BackgroundRole)
+            light_text = model.data(cell, Qt.ForegroundRole)
             w.theme_button.click()
             self.assertEqual(w.theme, DARK)
-            self.assertNotEqual(light_bg, model.data(cell, Qt.BackgroundRole))
+            self.assertNotEqual(light_text, model.data(cell, Qt.ForegroundRole))
             self.assertEqual(w.chart.end, now-120)
             self.assertFalse(w.dialog.grab().isNull())
             w.dialog.close()
@@ -182,19 +182,20 @@ class TestWindow(unittest.TestCase):
             self.assertFalse(w.chart.samples)
             w.show_records()
             d = w.dialog
-            d.mode.setCurrentText("逐条推送")
+            self.assertFalse(d.findChildren(QComboBox))
             d.day.setDate(QDate(2026, 5, 2))
             self.assertEqual(d.model.rowCount(), 0)
             d.day.setDate(QDate(2026, 5, 1))
             self.assertEqual(d.model.rowCount(), 12)
-            self.assertEqual(d.model.data(d.model.index(0, 0), Qt.DisplayRole), "2026-05-01 23:59:55")
+            self.assertEqual(d.model.data(d.model.index(0, 0), Qt.DisplayRole), "23:59:55")
             destination = path.with_suffix(".csv")
             with patch("desktop.QFileDialog.getSaveFileName", return_value=(str(destination), "")), \
                  patch("desktop.QMessageBox.information"):
                 d.export.click()
             self.assertEqual(len(destination.read_text(encoding="utf-8-sig").splitlines()), 13)
             w.language_button.click()
-            self.assertEqual(d.mode.currentText(), "All readings")
+            self.assertEqual(d.export.text().strip(), "Export day")
+            self.assertEqual(d.day.date(), QDate(2026, 5, 1))
             d.table.doubleClicked.emit(d.model.index(5, 0))
             self.assertEqual(w.chart.samples, packets)
             self.assertFalse(w.timeline.following)
@@ -211,6 +212,71 @@ class TestWindow(unittest.TestCase):
             self.assertEqual(d.model.rowCount(), 2)
             self.assertEqual(w.chart.samples, [new, second])
             self.assertEqual(len(w.history.recent(new.minute, new.minute)), 1)
+
+    def test_daily_history_navigation_live_updates_and_replay(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        history = History(Path(tmp.name) / "test.db")
+        today = QDate.currentDate()
+        noon = int(datetime.combine(today.toPyDate(), datetime.min.time()).timestamp()) + 43200
+        current = Sample(noon, "test", Reading(11, 20, 65, 45, 800, 30))
+        past = current._replace(timestamp=noon - 86400, source="仪器")
+        history.save_instrument([past, current])
+        with patch("desktop.time.time", return_value=noon+40):
+            w = self.prepare_window(history)
+            w.show_records()
+            d = w.dialog
+            self.assertEqual(d.day.date(), today)
+            self.assertFalse(d.next.isEnabled())
+            self.assertFalse(d.export_pushes.isEnabled())
+            self.assertTrue(d.export.isEnabled())
+            self.assertFalse(d.sync.isEnabled())
+            self.assertEqual(d.model.rowCount(), 1)
+            packet = current._replace(timestamp=noon+5)
+            w.on_packet(packet, history.save(packet))
+            self.assertEqual(d.model.rowCount(), 1)
+            self.assertEqual(d.model.rows[0].sample, packet)
+            self.assertTrue(d.export_pushes.isEnabled())
+            d.table.selectRow(0)
+            for seconds in (5, 10):
+                new = packet._replace(timestamp=noon+seconds)
+                w.on_packet(new, history.save(new))
+            d.on_push(new)  # A queued signal for an already loaded packet.
+            self.assertEqual(d.model.rowCount(), 3)
+            self.assertEqual(d.table.currentIndex().row(), 2)
+            d.previous.click()
+            self.assertEqual(d.day.date(), today.addDays(-1))
+            self.assertEqual(d.model.rows[0].sample, past)
+            d.previous.click()
+            self.assertTrue(d.empty.isVisible())
+            self.assertFalse(d.export.isEnabled())
+            d.next.click()
+            w.ranges.button(1).click()
+            d.table.doubleClicked.emit(d.model.index(0, 0))
+            self.assertEqual(w.minutes, 15)
+            self.assertIn(past, w.chart.samples)
+            w.show_records()
+            d.today.click()
+            self.assertEqual(d.model.rowCount(), 3)
+            self.assertFalse(d.empty.isVisible())
+            with patch.object(w, "save_csv") as save:
+                d.export_device.trigger()
+                save.assert_called_once_with(instrument_only=True)
+                d.export_pushes.trigger()
+                save.assert_called_with(push_range=d.day_range())
+            w.active = True
+            w.on_status("live", "蓝牙已连接")
+            with patch.object(w, "sync_history") as sync, patch("records.QMessageBox.question") as ask:
+                ask.return_value = QMessageBox.No
+                d.sync.trigger()
+                sync.assert_not_called()
+                ask.return_value = QMessageBox.Yes
+                d.sync.trigger()
+                sync.assert_called_once()
+            history.save_instrument([current._replace(timestamp=noon-3600)])
+            w.on_sync("仪器暂无可同步记录", False)
+            self.assertEqual(d.model.rowCount(), 4)
+            self.assertEqual(d.model.rows[-1].sample.source, "仪器")
 
     def test_language_switch_preserves_view_and_settings(self):
         tmp = tempfile.TemporaryDirectory()
@@ -239,11 +305,11 @@ class TestWindow(unittest.TestCase):
             self.assertIn("Spring / fall", w.cards[4].toolTip())
             self.assertEqual(w.guide.mode.currentData(), "春秋季")
             self.assertEqual(w.guide.mode.currentText(), "Spring / fall")
-            self.assertEqual(w.dialog.mode.currentText(), "Device history")
+            self.assertEqual(w.dialog.sync.text(), "Sync device history")
             self.assertEqual(w.dialog.status.text(), "Reading device history  2 / 4")
             model = w.dialog.model
             self.assertEqual(model.headerData(0, Qt.Horizontal, Qt.DisplayRole), "Local time")
-            self.assertEqual(model.data(model.index(0, 1), Qt.DisplayRole), "Device")
+            self.assertEqual(model.data(model.index(0, 1), Qt.DisplayRole), "PC")
             self.assertIn("Humid", model.data(model.index(0, 7), Qt.DisplayRole))
             self.assertEqual(w.tray_action.text(), "Pause")
             self.assertEqual(w.close_menu.actions()[0].text(), "Hide in tray")
@@ -344,8 +410,6 @@ class TestWindow(unittest.TestCase):
                 self.assertTrue((root/"a.csv").exists())
                 self.assertIn("分钟记录", window.saved.text())
                 window.records_button.click()
-                self.assertEqual(window.dialog.model.rowCount(), 0)
-                window.dialog.mode.setCurrentIndex(1)
                 self.assertGreaterEqual(window.dialog.model.rowCount(), 1)
                 self.assertFalse(window.dialog.grab().isNull())
                 window.dialog.close()

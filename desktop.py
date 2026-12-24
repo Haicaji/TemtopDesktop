@@ -499,10 +499,11 @@ class Window(QWidget):
         self.minutes = minutes
         self.configure_axis(reset)
 
-    def review_push(self, timestamp):
-        self.ranges.button(1).setChecked(True)
-        self.set_period(1)
-        self.timeline.seek(timestamp + 30)
+    def review_record(self, timestamp, is_push):
+        minutes = 1 if is_push else 15
+        self.ranges.button(minutes).setChecked(True)
+        self.set_period(minutes)
+        self.timeline.seek(timestamp + 30 if is_push else timestamp // 60 + 7)
         self.restore()
 
     def shift_page(self, direction):
@@ -780,19 +781,24 @@ class Window(QWidget):
         self.records_button.setToolTip(self.t(message))
         if not busy:
             self.refresh()
+            if self.dialog and self.dialog.isVisible():
+                self.dialog.refresh()
         elif self.dialog:
             self.dialog.update_status()
 
-    def save_csv(self, instrument_only=False, *, push_range=None):
+    def save_csv(self, instrument_only=False, *, push_range=None, day_range=None):
         t = self.t
-        if push_range is not None:
-            prefix = "Temtop_" + t("逐条推送") + "_" + clock(push_range[0], "%Y%m%d") + "_"
-            title = t("导出当天推送")
+        if day_range is not None:
+            prefix = "Temtop_" + t("历史记录") + "_" + clock(day_range[0], "%Y%m%d") + "_"
+            title = t("导出当天")
+        elif push_range is not None:
+            prefix = "Temtop_" + t("设备推送") + "_" + clock(push_range[0], "%Y%m%d") + "_"
+            title = t("仅导出当天推送")
         else:
             prefix = "Temtop_" + t("仪器") + "_" if instrument_only else "Temtop_"
             title = t("导出仪器记录" if instrument_only else "导出全部记录")
         name = prefix + clock(time.time(), "%Y%m%d_%H%M%S") + ".csv"
-        parent = self.dialog if instrument_only or push_range is not None else self
+        parent = self.dialog if instrument_only or push_range or day_range else self
         filename, _ = QFileDialog.getSaveFileName(
             parent, title,
             str(Path.home() / "Desktop" / name), t("CSV 文件 (*.csv)")
@@ -800,7 +806,7 @@ class Window(QWidget):
         if filename:
             try:
                 count = self.history.export(Path(filename), instrument_only, self.climate_mode, t,
-                                            push_range=push_range)
+                                            push_range=push_range, day_range=day_range)
             except (OSError, ValueError, sqlite3.Error) as exc:
                 QMessageBox.warning(parent, t("导出失败"), t(str(exc)))
             else:

@@ -57,6 +57,11 @@ class Sample(NamedTuple):
         return self.timestamp // 60
 
 
+class HistoryRow(NamedTuple):
+    sample: Sample
+    is_push: bool
+
+
 class History:
     def __init__(self, path: Path = DATABASE):
         self.path = path
@@ -169,7 +174,31 @@ class History:
             )
             return [Sample(r[1], r[2], Reading(*r[3:9]), r[9], r[10]) for r in rows]
 
-    def export(self, path: Path, instrument_only=False, mode="自动", t=ZH, *, push_range=None) -> int:
+    @staticmethod
+    def _day_rows(db, start, end):
+        # A single snapshot for both sources. Use the indexed timestamp range
+        # for each minute, keeping even pushes with identical timestamps.
+        return db.execute("""
+            SELECT id, timestamp, device, pm25, temperature, humidity, aqi, co2, tvoc,
+                   '电脑', bars, stream_start
+            FROM pushes WHERE timestamp BETWEEN ? AND ?
+            UNION ALL
+            SELECT NULL, timestamp, device, pm25, temperature, humidity, aqi, co2, tvoc,
+                   source, bars, 0
+            FROM timeline t LEFT JOIN battery USING(minute)
+            WHERE t.minute BETWEEN ? AND ?
+              AND NOT EXISTS (SELECT 1 FROM pushes p
+                              WHERE p.timestamp BETWEEN t.minute * 60 AND t.minute * 60 + 59)
+            ORDER BY timestamp, id
+        """, (start, end, start // 60, end // 60))
+
+    def day_records(self, start: int, end: int) -> list[HistoryRow]:
+        with closing(sqlite3.connect(self.path)) as db:
+            return [HistoryRow(Sample(r[1], r[2], Reading(*r[3:9]), r[9], r[10], bool(r[11])),
+                               r[0] is not None) for r in self._day_rows(db, start, end)]
+
+    def export(self, path: Path, instrument_only=False, mode="自动", t=ZH, *,
+               push_range=None, day_range=None) -> int:
         if path.suffix.lower() != ".csv":
             raise ValueError("请选择扩展名为 .csv 的文件")
         count = 0
@@ -182,7 +211,9 @@ class History:
                        *(t("{} 等级", name) for name in NAMES.values()),
                        "温湿度分级季节", "温度状态", "湿度状态", "电量 (格/4)"]
             writer.writerow(map(t, headers))
-            if push_range is not None:
+            if day_range is not None:
+                rows = self._day_rows(db, *day_range)
+            elif push_range is not None:
                 rows = db.execute(
                     "SELECT id, timestamp, device, pm25, temperature, humidity, aqi, co2, tvoc, '电脑', bars "
                     "FROM pushes WHERE timestamp BETWEEN ? AND ? ORDER BY timestamp, id", push_range)

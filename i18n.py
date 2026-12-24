@@ -41,7 +41,7 @@ TIMELINE_HELP = (
     "在图上滚动滚轮微调，点击左右箭头翻页。\n"
     "点「回到最新」或将滑块拖到最右侧，恢复自动跟随。\n"
     "选中滑块后可用方向键微调、Home 到最早、End 到最新。\n"
-    "1 分钟图逐条显示推送。打开「历史记录 → 逐条推送」，双击一行可回看。"
+    "1 分钟图逐条显示推送。打开「历史记录」，双击一行可回看。"
 )
 
 ENGLISH = {
@@ -70,8 +70,8 @@ ENGLISH = {
     "最低": "Min", "平均": "Avg", "最高": "Max",
     "回看": "history", "实时": "live", "趋势": "trend",
     "这段时间还没有记录": "No readings in this interval",
-    "这一分钟没有推送，可在「历史记录 → 逐条推送」回看":
-        "No readings in this minute. Browse History → All readings.",
+    "这一分钟没有推送，可在「历史记录」中双击记录回看":
+        "No readings this minute. Double-click a row in History to review it.",
     "等待设备推送": "Waiting for live readings",
     "已显示全部推送": "All readings are visible",
     "已显示全部记录，试试更短的时段": "All records fit. Try a shorter interval.",
@@ -85,7 +85,7 @@ ENGLISH = {
         "Scroll over the chart for smaller steps. Use the arrows to page.\n"
         "Select Go live or drag the slider all the way right to follow new readings.\n"
         "Focus the slider for arrow keys, Home (oldest) and End (latest).\n"
-        "1 min shows individual readings. Double-click a row in History → All readings to review it."
+        "1 min shows individual readings. Double-click a row in History to review it."
     ),
 
     # Rating guide and seasons
@@ -110,22 +110,16 @@ ENGLISH = {
 
     # Records and exports
     "历史记录  ·  Temtop M10+": "History  ·  Temtop M10+",
-    "仪器历史": "Device history", "逐分钟明细": "Minute details",
-    "逐条推送": "All readings", "导出当天推送": "Export day's readings",
-    "当天共 {:,} 条推送。双击任一行，在 1 分钟曲线中回看该时刻。":
-        "Readings for this day: {:,}. Double-click a row to see it on the 1-minute chart.",
-    "当天没有逐条推送。升级前的记录请在「逐分钟明细」查看。":
-        "No individual readings for this date. Check Minute details for records from older versions.",
-    "立即同步": "Sync now", "导出仪器记录": "Export device records",
+    "选择日期": "Choose date", "前一天": "Previous day", "后一天": "Next day",
+    "今天": "Today", "更多": "More", "导出当天": "Export day",
+    "共 {:,} 条  ·  双击记录回看曲线": "{:,} records  ·  Double-click a row to view the chart",
+    "这一天没有记录，试试其他日期。": "No records for this day. Try another date.",
+    "同步仪器记录": "Sync device history", "导出仪器记录": "Export device history",
+    "仅导出当天推送": "Export day’s PC readings only",
     "导出全部记录": "Export all records", "CSV 文件 (*.csv)": "CSV files (*.csv)",
-    "仪器可能不再向手机 App 提供已同步的记录。重复时间只保存一次。":
-        "Synced records may no longer be available to the mobile app. Duplicate minutes are saved only once.",
-    "连接仪器后可同步，已保存的历史仍可查看。":
-        "Connect the monitor to sync. Saved history is still available.",
-    "已保存 {:,} 条仪器记录，时间来自仪器时钟。":
-        "Saved device records: {:,}. Timestamps use the monitor’s clock.",
-    "当天共 {:,} 分钟有记录。同一分钟优先使用电脑采样，缺失时使用仪器记录。":
-        "Minutes recorded: {:,}. Device records fill gaps in the PC history.",
+    "同步后，手机 App 可能无法再读取这些记录。继续同步吗？":
+        "The mobile app may lose access to these records after syncing. Continue?",
+    "连接仪器后可同步": "Connect the monitor to sync",
     "本地时间": "Local time", "设备": "Device ID", "来源": "Source",
     "仪器": "Device", "电脑": "PC", "无记录": "No data",
     "TVOC\n原始值": "TVOC\nraw", "温度\n°C": "Temp.\n°C",
