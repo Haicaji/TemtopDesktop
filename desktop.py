@@ -2,7 +2,6 @@
 
 import asyncio
 from bisect import bisect_left, bisect_right
-from collections import deque
 import logging
 from pathlib import Path
 import sqlite3
@@ -183,11 +182,12 @@ class Window(QWidget):
         self.climate_mode = self.settings.value("climate", "自动")
         if self.climate_mode not in MODES:
             self.climate_mode = "自动"
-        self.live_samples = deque(maxlen=900)
         self.dialog = None
         self.syncing = False
         self.sync_message = "正在等待蓝牙连接"
-        self.current = self.last_saved = self.history.latest()
+        self.last_saved = self.history.latest()
+        self.first_push, self.last_push = self.history.push_bounds()
+        self.current = self.last_push or self.last_saved
         self.active = True
         self.quitting = False
         self.worker = None
@@ -278,7 +278,7 @@ class Window(QWidget):
         row.addStretch()
         self.clock_icon = QLabel()
         row.addWidget(self.clock_icon)
-        row.addWidget(label("每分钟记录一次", 13, "muted"))
+        row.addWidget(label("逐条保存推送", 13, "muted"))
         row.addSpacing(5)
         self.language_button = button("", "translate", self.toggle_language)
         self.language_button.setObjectName("flat")
@@ -499,6 +499,12 @@ class Window(QWidget):
         self.minutes = minutes
         self.configure_axis(reset)
 
+    def review_push(self, timestamp):
+        self.ranges.button(1).setChecked(True)
+        self.set_period(1)
+        self.timeline.seek(timestamp + 30)
+        self.restore()
+
     def shift_page(self, direction):
         self.timeline.setValue(self.timeline.value() + direction * self.timeline.pageStep())
 
@@ -516,7 +522,7 @@ class Window(QWidget):
             card.set_series(rows, self.end)
         self.export.setEnabled(self.earliest is not None)
         if self.dialog:
-            self.dialog.refresh()
+            self.dialog.on_history_changed()
         self.configure_axis()
 
     def minute_window(self, start, end):
@@ -533,8 +539,7 @@ class Window(QWidget):
 
     def configure_axis(self, reset=False):
         if self.minutes == 1:
-            first = self.live_samples[0].timestamp if self.live_samples else None
-            self.timeline.configure(first, int(time.time()), 60, reset)
+            self.timeline.configure(self.first_push, int(time.time()), 60, reset)
         else:
             self.timeline.configure(self.earliest, self.end, self.minutes - 1, reset)
         self.draw_window()
@@ -553,7 +558,7 @@ class Window(QWidget):
         self.timeline_hint.setVisible(not axis.isEnabled())
         if not axis.isEnabled():
             if seconds:
-                hint = "已显示本次缓存的全部推送" if self.live_samples else "等待设备推送"
+                hint = "已显示全部推送" if self.last_push else "等待设备推送"
             elif self.earliest is None:
                 hint = "暂无记录"
             elif self.minutes > 15 and self.end - self.earliest >= 15:
@@ -568,8 +573,7 @@ class Window(QWidget):
                               + clock(b, fmt if same_day else "%m/%d " + fmt))
         self.interval.setToolTip(clock(a, "%Y/%m/%d " + fmt) + " – " + clock(b, "%Y/%m/%d " + fmt))
         try:
-            rows = ([s for s in self.live_samples if start <= s.timestamp <= end]
-                    if seconds else self.minute_window(start, end))
+            rows = self.history.pushes(start, end) if seconds else self.minute_window(start, end)
         except sqlite3.Error:
             logging.exception("读取曲线失败")
             self.chart.set_series(self.metric, [], start, end, seconds, axis.isEnabled())
@@ -591,11 +595,12 @@ class Window(QWidget):
         for widget, value in zip(self.summary, stats):
             widget.setText(value)
         recent = t("暂无记录")
+        last = self.last_push if seconds else self.last_saved
         if not axis.following:
             recent = t("正在回看")
-        elif self.last_saved:
-            fmt = "%H:%M:%S" if self.end - self.last_saved.minute < 1440 else "%m/%d %H:%M"
-            recent = t("上次记录  {}", clock(self.last_saved.timestamp, fmt))
+        elif last:
+            fmt = "%H:%M:%S" if self.end - last.minute < 1440 else "%m/%d %H:%M"
+            recent = t("上次记录  {}", clock(last.timestamp, fmt))
         scope = t("设备推送" if seconds else "分钟记录")
         self.saved.setText(t("{} {:,} 条", scope, len(rows)) + "   ·   " + recent)
 
@@ -671,9 +676,12 @@ class Window(QWidget):
 
     def on_packet(self, sample, inserted):
         self.current = sample
-        if self.live_samples and self.live_samples[-1].timestamp == sample.timestamp:
-            self.live_samples.pop()
-        self.live_samples.append(sample)
+        if self.state != "error":
+            self.last_push = sample
+            if self.first_push is None or sample.timestamp < self.first_push:
+                self.first_push = sample.timestamp
+            if self.dialog and self.dialog.isVisible():
+                self.dialog.on_push(sample)
         self.render_reading()
         if inserted:
             self.last_saved = sample
@@ -775,18 +783,24 @@ class Window(QWidget):
         elif self.dialog:
             self.dialog.update_status()
 
-    def save_csv(self, instrument_only=False):
+    def save_csv(self, instrument_only=False, *, push_range=None):
         t = self.t
-        prefix = "Temtop_" + t("仪器") + "_" if instrument_only else "Temtop_"
+        if push_range is not None:
+            prefix = "Temtop_" + t("逐条推送") + "_" + clock(push_range[0], "%Y%m%d") + "_"
+            title = t("导出当天推送")
+        else:
+            prefix = "Temtop_" + t("仪器") + "_" if instrument_only else "Temtop_"
+            title = t("导出仪器记录" if instrument_only else "导出全部记录")
         name = prefix + clock(time.time(), "%Y%m%d_%H%M%S") + ".csv"
-        parent = self.dialog if instrument_only else self
+        parent = self.dialog if instrument_only or push_range is not None else self
         filename, _ = QFileDialog.getSaveFileName(
-            parent, t("导出仪器记录" if instrument_only else "导出全部记录"),
+            parent, title,
             str(Path.home() / "Desktop" / name), t("CSV 文件 (*.csv)")
         )
         if filename:
             try:
-                count = self.history.export(Path(filename), instrument_only, self.climate_mode, t)
+                count = self.history.export(Path(filename), instrument_only, self.climate_mode, t,
+                                            push_range=push_range)
             except (OSError, ValueError, sqlite3.Error) as exc:
                 QMessageBox.warning(parent, t("导出失败"), t(str(exc)))
             else:

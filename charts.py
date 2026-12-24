@@ -373,7 +373,9 @@ class Trend(QWidget):
             p.drawText(QRectF(x(m)-32, frame.bottom()+10, 64, 20), Qt.AlignCenter, label)
         if not self.samples:
             p.setFont(font(14))
-            p.drawText(frame, Qt.AlignCenter, self.t("这段时间还没有记录"))
+            empty = ("这一分钟没有推送，可在「历史记录 → 逐条推送」回看"
+                     if self.seconds else "这段时间还没有记录")
+            p.drawText(frame, Qt.AlignCenter, self.t(empty))
             return
         metric = self.metric
         color = metric.stroke(theme)
@@ -400,9 +402,16 @@ class Trend(QWidget):
         indices = visible_indices(times, values, self.start, span, int(frame.width()))
         # minute - original index stays constant within a continuous run,
         # even when intermediate points have been omitted from the drawing.
-        points = [(times[i] if self.seconds else times[i]-i, QPointF(x(times[i]), y(values[i])))
-                  for i in indices]
-        plot(p, points, frame.bottom(), color, rim=theme.surface, gap=40 if self.seconds else 0,
+        points = []
+        run = 0
+        for i in indices:
+            if self.seconds:
+                if i and (self.samples[i].stream_start or times[i] - times[i-1] > 40):
+                    run += 1
+            else:
+                run = times[i] - i
+            points.append((run, QPointF(x(times[i]), y(values[i]))))
+        plot(p, points, frame.bottom(), color, rim=theme.surface, gap=0,
              dots=self.seconds or span <= 59)
         if self.cursor_x is None:
             return

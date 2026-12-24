@@ -1,6 +1,8 @@
 import asyncio
 from datetime import datetime
 import csv
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 import tempfile
 import unittest
@@ -124,6 +126,48 @@ class TestMonitor(unittest.TestCase):
         self.db.save_instrument([a._replace(timestamp=0)])
         self.assertEqual(self.db.first_minute(), 0)
 
+    def test_reopen_retains_each_push_and_first_minute_battery(self):
+        stamps = [60, 65, 70, 75, 75, 85, 119, 120]
+        samples = [Sample(ts, "test", self.reading._replace(pm25=i), battery=i%5,
+                          stream_start=i in (0, 3)) for i, ts in enumerate(stamps)]
+        for i, sample in enumerate(samples):
+            self.assertEqual(self.db.save(sample), i in (0, 7))
+        reopened = History(self.path)
+        self.assertEqual(reopened.push_bounds(), (60, samples[-1]))
+        self.assertEqual(reopened.pushes(60, 120), samples)
+        self.assertEqual(reopened.pushes(75, 75), samples[3:5])
+        self.assertEqual([s.battery for s in reopened.recent(1, 2)], [0, 2])
+        self.assertEqual([s.reading.pm25 for s in reopened.recent(1, 2)], [0, 7])
+        path = self.path.with_suffix(".csv")
+        self.assertEqual(reopened.export(path), 2)
+        self.assertEqual(reopened.export(path, push_range=(60,119)), 7)
+        with path.open(encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.reader(f))[1:]
+        self.assertEqual([int(row[-1]) for row in rows], [s.battery for s in samples[:-1]])
+        self.assertEqual([float(row[3]) for row in rows], list(range(7)))
+
+    def test_existing_minute_database_has_no_invented_pushes(self):
+        old = Sample(60, "test", self.reading, battery=2)
+        self.db.save(old)
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("DROP TABLE pushes")
+        upgraded = History(self.path)
+        self.assertEqual(upgraded.push_bounds(), (None, None))
+        self.assertEqual(upgraded.latest(), old)
+        new = old._replace(timestamp=90, battery=1)
+        self.assertFalse(upgraded.save(new))
+        self.assertEqual(upgraded.recent(1, 1), [old])
+        self.assertEqual(upgraded.pushes(0, 119), [new])
+
+    def test_push_and_minute_commit_together(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("""CREATE TRIGGER fail_sample BEFORE INSERT ON samples
+                          BEGIN SELECT RAISE(ABORT, 'test write failed'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.save(Sample(60, "test", self.reading))
+        self.assertEqual(self.db.pushes(0, 120), [])
+        self.assertIsNone(self.db.latest())
+
     def test_climate_csv_uses_each_record_date(self):
         path = self.path.with_suffix(".csv")
         for month in (5, 6):
@@ -231,6 +275,7 @@ class TestBluetooth(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(asyncio.CancelledError):
                     await collect(db, lambda *_: None, lambda s, new: changes.append(new))
             self.assertEqual([s.minute for s in db.recent(0, 3)], [1, 3])
+            self.assertEqual([s.timestamp for s in db.pushes(0, 200)], [60, 70, 119, 180])
             self.assertEqual(seen, [None, "M10+_01"])
             self.assertEqual(changes, [True, False, False, True])
 

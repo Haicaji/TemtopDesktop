@@ -48,10 +48,16 @@ The minimum, average, maximum, and count cover only valid readings in the visibl
 
 | View | Data shown |
 | --- | --- |
-| 1 minute | A 60-second window of live device updates. You can scroll back through the last 900 sample timestamps cached during this session. |
+| 1 minute | A 60-second window of individual readings. Scroll back to view readings from previous sessions. The chart leaves gaps across restarts and reconnects. |
 | 15 minutes, 1 hour, 6 hours, 24 hours, 7 days | Saved minute records. The 15-minute view labels every minute. |
 
-Switching between the live and saved views returns to the latest readings. When all records fit, a message replaces the slider. Try a shorter interval. If you have less than 15 minutes of saved data, keep recording or sync older device records.
+Switching between individual readings and minute summaries returns to the latest readings. When all records fit, a message replaces the slider. Try a shorter interval. If you have less than 15 minutes of saved data, keep recording or sync older device records.
+
+## Review individual readings
+
+Open **History → All readings** and choose a date. Each valid reading received by the PC appears with a timestamp down to the second, newest first. Double-click a row to open the corresponding 1-minute chart. **Export day's readings** saves all individual readings for that date. The main **Export CSV** button still exports minute summaries.
+
+If you restart after more than 60 seconds, the live chart can be empty until the next reading. Use the date picker in **All readings** to find earlier data. Individual readings are available from the first run of this version onward. Older minute records remain available in **Minute details**.
 
 ## System tray and battery
 
@@ -99,7 +105,7 @@ Open **Ratings → Temperature and humidity → Season**. **Automatic** uses eac
 
 ## Local data
 
-- The display updates with each Bluetooth notification. The PC saves the first valid reading in each calendar minute, even across restarts and reconnects. Sensors can refresh at different rates, so consecutive readings may be identical.
+- The PC saves each valid Bluetooth reading at its actual reception time, including repeated values. The interval depends on the monitor. The app also saves the first reading of each calendar minute as a separate minute summary, without duplicating that summary across restarts or reconnects.
 - Records remain in `data/temtop.sqlite3` until you remove them. The app writes diagnostic events to `data/monitor.log`. Quit before backing up the database. Keep the `data/` folder out of public repositories.
 - When the PC sleeps, the device disconnects, or the app exits, the PC cannot collect samples. The app leaves missing minutes blank. You can later sync readings that the monitor saved during that time.
 

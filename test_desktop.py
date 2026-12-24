@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from PyQt5.QtCore import QEvent, QPoint, QPointF, Qt
+from PyQt5.QtCore import QDate, QEvent, QPoint, QPointF, Qt
 from PyQt5.QtGui import QFontDatabase, QMouseEvent, QWheelEvent
 from PyQt5.QtWidgets import QApplication
 from PyQt5.QtTest import QTest
@@ -115,16 +115,17 @@ class TestWindow(unittest.TestCase):
             self.assertTrue(w.timeline.following)
             self.assertEqual(w.chart.samples, [packet])
 
-    def test_live_buffer_and_theme_persistence(self):
+    def test_saved_pushes_and_theme_persistence(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         history = History(Path(tmp.name)/"test.db")
         now = int(time.time())
         sample = Sample(now, "test", Reading(23, 25, 65, 60, 490, 50))
         history.save_instrument([sample])
+        for offset in range(180, -1, -10):
+            history.save(sample._replace(timestamp=now-offset))
         with patch("desktop.time.time", return_value=now):
             w = self.prepare_window(history)
-            w.live_samples.extend(sample._replace(timestamp=now-i) for i in range(180, -1, -10))
             w.ranges.button(1).click()
             w.timeline.setValue(0)
             self.assertEqual(w.chart.start, now-180)
@@ -157,6 +158,59 @@ class TestWindow(unittest.TestCase):
         indices = visible_indices(times, values, 0, 99, 4)
         self.assertTrue({0, 12, 13, 50, 51, 98}.issubset(indices))
         self.assertLess(len(indices), 15)
+
+    def test_reopen_one_minute_chart_and_review_old_readings(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "test.db"
+        history = History(path)
+        base = int(datetime(2026, 5, 1, 23, 59).timestamp())
+        packets = [Sample(base+i, "test", Reading(20+i, 22, 65, 60, 490, 50),
+                          battery=3, stream_start=(i == 0)) for i in range(0, 60, 5)]
+        for packet in packets:
+            history.save(packet)
+        with patch("desktop.time.time", return_value=base+58) as timer:
+            w = self.prepare_window(History(path))
+            self.assertEqual(w.current, packets[-1])
+            self.assertEqual(w.chart.samples[0].timestamp, base)
+            w.ranges.button(1).click()
+            self.assertEqual(w.chart.samples, packets)
+            self.assertIn("23:59:55", w.saved.text())
+            self.assertEqual([s.text() for s in w.summary], ["20.0", "47.5", "75.0"])
+            timer.return_value = base+7200
+            w.tick()
+            self.assertFalse(w.chart.samples)
+            w.show_records()
+            d = w.dialog
+            d.mode.setCurrentText("逐条推送")
+            d.day.setDate(QDate(2026, 5, 2))
+            self.assertEqual(d.model.rowCount(), 0)
+            d.day.setDate(QDate(2026, 5, 1))
+            self.assertEqual(d.model.rowCount(), 12)
+            self.assertEqual(d.model.data(d.model.index(0, 0), Qt.DisplayRole), "2026-05-01 23:59:55")
+            destination = path.with_suffix(".csv")
+            with patch("desktop.QFileDialog.getSaveFileName", return_value=(str(destination), "")), \
+                 patch("desktop.QMessageBox.information"):
+                d.export.click()
+            self.assertEqual(len(destination.read_text(encoding="utf-8-sig").splitlines()), 13)
+            w.language_button.click()
+            self.assertEqual(d.mode.currentText(), "All readings")
+            d.table.doubleClicked.emit(d.model.index(5, 0))
+            self.assertEqual(w.chart.samples, packets)
+            self.assertFalse(w.timeline.following)
+            new = packets[0]._replace(timestamp=base+7200)
+            w.on_packet(new, w.history.save(new))
+            self.assertEqual(w.chart.samples, packets)
+            w.latest.click()
+            self.assertEqual(w.chart.samples, [new])
+            w.show_records()
+            d.day.setDate(QDate(2026, 5, 2))
+            timer.return_value += 5
+            second = new._replace(timestamp=base+7205, stream_start=False)
+            w.on_packet(second, w.history.save(second))
+            self.assertEqual(d.model.rowCount(), 2)
+            self.assertEqual(w.chart.samples, [new, second])
+            self.assertEqual(len(w.history.recent(new.minute, new.minute)), 1)
 
     def test_language_switch_preserves_view_and_settings(self):
         tmp = tempfile.TemporaryDirectory()

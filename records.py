@@ -1,9 +1,9 @@
-"""Inspect the M10+ archive or one local calendar day at minute resolution."""
+"""Inspect the M10+ archive, minute summaries or individual BLE readings."""
 
 from datetime import datetime, time as day_time, timedelta
 import time
 
-from PyQt5.QtCore import QAbstractTableModel, QDate, QLocale, Qt
+from PyQt5.QtCore import QAbstractTableModel, QDate, QLocale, QModelIndex, Qt
 from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import (QComboBox, QDateEdit, QDialog, QHeaderView, QHBoxLayout,
                              QLabel, QPushButton, QTableView, QVBoxLayout)
@@ -13,6 +13,9 @@ from i18n import EN, ZH
 from quality import grade, legend
 from theme import LIGHT
 from window_frame import TitleBar
+
+DEVICE, MINUTES, PUSHES = range(3)
+VIEWS = ("仪器历史", "逐分钟明细", "逐条推送")
 
 
 class RecordsModel(QAbstractTableModel):
@@ -25,6 +28,7 @@ class RecordsModel(QAbstractTableModel):
         self.theme = LIGHT
         self.t = ZH
         self.two_lines = False
+        self.show_seconds = False
 
     def retranslate(self, t):
         self.t = t
@@ -36,6 +40,11 @@ class RecordsModel(QAbstractTableModel):
         self.beginResetModel()
         self.rows = rows
         self.endResetModel()
+
+    def prepend_push(self, sample):
+        self.beginInsertRows(QModelIndex(), 0, 0)
+        self.rows.insert(0, (sample.timestamp, sample))
+        self.endInsertRows()
 
     def rowCount(self, parent=None):
         return len(self.rows)
@@ -71,7 +80,7 @@ class RecordsModel(QAbstractTableModel):
                 return QColor(self.theme.accent if sample.source == "仪器" else self.theme.muted)
         if role == Qt.DisplayRole:
             if col == 0:
-                return clock(ts, "%Y-%m-%d %H:%M")
+                return clock(ts, "%Y-%m-%d %H:%M:%S" if self.show_seconds else "%Y-%m-%d %H:%M")
             if col == 1:
                 return self.t(sample.source if sample else "无记录")
             if col == 8:
@@ -94,7 +103,7 @@ class RecordsDialog(QDialog):
         box.addWidget(self.bar)
         controls = QHBoxLayout()
         self.mode = QComboBox()
-        self.mode.addItems(["", ""])
+        self.mode.addItems(VIEWS)
         self.mode.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         self.day = QDateEdit(QDate.currentDate())
         self.day.setDisplayFormat("yyyy-MM-dd")
@@ -106,7 +115,7 @@ class RecordsDialog(QDialog):
         self.sync.clicked.connect(window.sync_history)
         self.export = QPushButton()
         self.export.setFixedHeight(34)
-        self.export.clicked.connect(lambda: window.save_csv(instrument_only=True))
+        self.export.clicked.connect(self.export_records)
         controls.addWidget(self.mode)
         controls.addWidget(self.day)
         controls.addStretch()
@@ -127,6 +136,7 @@ class RecordsDialog(QDialog):
         self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QTableView.SelectRows)
+        self.table.doubleClicked.connect(self.review_row)
         head = self.table.horizontalHeader()
         head.setSectionResizeMode(QHeaderView.Stretch)
         head.setSectionResizeMode(0, QHeaderView.Fixed)
@@ -147,13 +157,12 @@ class RecordsDialog(QDialog):
         t = self.window.t
         self.setWindowTitle(t("历史记录  ·  Temtop M10+"))
         self.bar.retranslate(t)
-        for i, text in enumerate(("仪器历史", "逐分钟明细")):
+        for i, text in enumerate(VIEWS):
             self.mode.setItemText(i, t(text))
         locale = QLocale("en_US" if t.code == "en" else "zh_CN")
         self.day.setLocale(locale)
         self.day.calendarWidget().setLocale(locale)
         self.sync.setText(" " + t("立即同步"))
-        self.export.setText(" " + t("导出仪器记录"))
         self.warning.setText(t("仪器可能不再向手机 App 提供已同步的记录。重复时间只保存一次。"))
         self.model.retranslate(t)
         self.fit_ratings()
@@ -161,8 +170,8 @@ class RecordsDialog(QDialog):
         self.update_note()
 
     def fit_ratings(self):
-        # English rating text needs more room than the Chinese badges.
-        compact = self.window.t == EN and self.table.width() < 1090
+        # Leave room for timestamps with seconds and the full rating label.
+        compact = self.table.width() < (1090 if self.window.t == EN else 880)
         if self.model.two_lines != compact:
             self.model.two_lines = compact
             self.table.verticalHeader().setDefaultSectionSize(46 if compact else 31)
@@ -185,29 +194,88 @@ class RecordsDialog(QDialog):
                                           "连接仪器后可同步，已保存的历史仍可查看。"))
 
     def update_note(self):
-        text = ("已保存 {:,} 条仪器记录，时间来自仪器时钟。" if self.mode.currentIndex() == 0 else
-                "当天共 {:,} 分钟有记录。同一分钟优先使用电脑采样，缺失时使用仪器记录。")
-        self.note.setText(self.window.t(text, self.count))
+        view = self.mode.currentIndex()
+        t = self.window.t
+        self.export.setText(" " + t("导出当天推送" if view == PUSHES else "导出仪器记录"))
+        if view == PUSHES and not self.count:
+            self.note.setText(t("当天没有逐条推送。升级前的记录请在「逐分钟明细」查看。"))
+            return
+        text = {
+            DEVICE: "已保存 {:,} 条仪器记录，时间来自仪器时钟。",
+            MINUTES: "当天共 {:,} 分钟有记录。同一分钟优先使用电脑采样，缺失时使用仪器记录。",
+            PUSHES: "当天共 {:,} 条推送。双击任一行，在 1 分钟曲线中回看该时刻。",
+        }
+        self.note.setText(t(text[view], self.count))
+
+    def day_range(self):
+        start = datetime.combine(self.day.date().toPyDate(), day_time.min)
+        return int(start.timestamp()), int((start + timedelta(days=1)).timestamp()) - 1
+
+    def export_records(self):
+        if self.mode.currentIndex() == PUSHES:
+            self.window.save_csv(push_range=self.day_range())
+        else:
+            self.window.save_csv(instrument_only=True)
+
+    def review_row(self, index):
+        if index.isValid() and self.mode.currentIndex() == PUSHES:
+            timestamp, _ = self.model.rows[index.row()]
+            self.hide()
+            self.window.review_push(timestamp)
+
+    def on_push(self, sample):
+        if self.mode.currentIndex() != PUSHES:
+            return
+        start, end = self.day_range()
+        if start <= sample.timestamp <= end:
+            # A refresh may already have read this packet before its Qt signal.
+            if self.model.rows and sample.timestamp <= self.model.rows[0][0]:
+                self.refresh()
+                return
+            self.model.prepend_push(sample)
+            self.count += 1
+            self.export.setEnabled(True)
+            self.update_note()
+
+    def on_history_changed(self):
+        if self.model.climate_mode != self.window.climate_mode:
+            self.refresh()
+        elif self.isVisible():
+            # Minute rollovers and device syncs don't change previous pushes.
+            # Keep the selected row and avoid reloading an entire day each minute.
+            if self.mode.currentIndex() == PUSHES:
+                self.day.setMaximumDate(QDate.currentDate())
+            else:
+                self.refresh()
 
     def refresh(self):
         self.update_status()
         self.model.climate_mode = self.window.climate_mode
-        device = self.mode.currentIndex() == 0
+        view = self.mode.currentIndex()
+        device = view == DEVICE
+        self.model.show_seconds = view == PUSHES
+        self.table.horizontalHeader().resizeSection(0, 172 if view == PUSHES else 158)
         self.table.setColumnHidden(8, device)
         self.day.setVisible(not device)
-        self.export.setVisible(device)
+        self.export.setVisible(view != MINUTES)
+        self.sync.setVisible(view != PUSHES)
+        self.status.setVisible(view != PUSHES)
+        self.warning.setVisible(view != PUSHES)
+        self.day.setMaximumDate(QDate.currentDate())
         if device:
             rows = self.window.history.instrument()
             self.model.set_rows([(s.timestamp, s) for s in rows])
             self.export.setEnabled(bool(rows))
             self.count = len(rows)
+        elif view == PUSHES:
+            rows = self.window.history.pushes(*self.day_range())
+            self.model.set_rows([(s.timestamp, s) for s in reversed(rows)])
+            self.export.setEnabled(bool(rows))
+            self.count = len(rows)
         else:
-            self.day.setMaximumDate(QDate.currentDate())
-            day = self.day.date().toPyDate()
-            start = datetime.combine(day, day_time.min)
-            first = int(start.timestamp()) // 60
-            last = min(int((start + timedelta(days=1)).timestamp()) // 60 - 1,
-                       int(time.time()) // 60)
+            start, end = self.day_range()
+            first = start // 60
+            last = min(end, int(time.time())) // 60
             records = {s.minute: s for s in self.window.history.recent(first, last)}
             self.model.set_rows([(m*60, records.get(m)) for m in range(last, first-1, -1)])
             self.count = len(records)

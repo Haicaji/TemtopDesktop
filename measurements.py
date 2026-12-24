@@ -1,4 +1,4 @@
-"""Temtop M10+ BLE notifications and local, minute-resolution history."""
+"""Temtop M10+ BLE notifications, full-resolution readings and minute history."""
 
 import csv
 import sqlite3
@@ -50,6 +50,7 @@ class Sample(NamedTuple):
     reading: Reading
     source: str = "电脑"
     battery: int | None = None
+    stream_start: bool = False
 
     @property
     def minute(self):
@@ -85,10 +86,25 @@ class History:
             db.execute("""CREATE TABLE IF NOT EXISTS battery (
                 minute INTEGER PRIMARY KEY, bars INTEGER NOT NULL CHECK (bars BETWEEN 0 AND 4)
             )""")
+            # Multiple real notifications may share a second. Keep their arrival
+            # order and never invent detailed records from older minute data.
+            db.execute("""CREATE TABLE IF NOT EXISTS pushes (
+                id INTEGER PRIMARY KEY, timestamp INTEGER NOT NULL, device TEXT NOT NULL,
+                pm25 REAL, temperature REAL, humidity INTEGER, aqi INTEGER, co2 INTEGER,
+                tvoc INTEGER, bars INTEGER CHECK (bars BETWEEN 0 AND 4),
+                stream_start INTEGER NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS pushes_by_time ON pushes(timestamp)")
 
     def save(self, sample: Sample) -> bool:
-        # The first valid notification in each minute wins, even after restart.
+        """Persist every notification and return whether it opened a new minute."""
         with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute(
+                "INSERT INTO pushes (timestamp,device,pm25,temperature,humidity,aqi,co2,tvoc,bars,stream_start) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (sample.timestamp, sample.device, *sample.reading, sample.battery, sample.stream_start),
+            )
+            # The minute summary and its battery always come from the first push.
             added = db.execute(
                 "INSERT INTO samples VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(minute) DO NOTHING",
                 (sample.minute, sample.timestamp, sample.device, *sample.reading),
@@ -96,6 +112,23 @@ class History:
             if added and sample.battery is not None:
                 db.execute("INSERT INTO battery VALUES (?,?)", (sample.minute, sample.battery))
             return added
+
+    @staticmethod
+    def _push(row) -> Sample:
+        return Sample(row[1], row[2], Reading(*row[3:9]), battery=row[9], stream_start=bool(row[10]))
+
+    def push_bounds(self) -> tuple[int | None, Sample | None]:
+        """Two indexed lookups, even with years of readings."""
+        with closing(sqlite3.connect(self.path)) as db:
+            first = db.execute("SELECT min(timestamp) FROM pushes").fetchone()[0]
+            row = db.execute("SELECT * FROM pushes ORDER BY timestamp DESC, id DESC LIMIT 1").fetchone()
+            return first, self._push(row) if row else None
+
+    def pushes(self, start: int, end: int) -> list[Sample]:
+        with closing(sqlite3.connect(self.path)) as db:
+            rows = db.execute("SELECT * FROM pushes WHERE timestamp BETWEEN ? AND ? "
+                              "ORDER BY timestamp, id", (start, end))
+            return [self._push(row) for row in rows]
 
     def latest(self) -> Sample | None:
         with closing(sqlite3.connect(self.path)) as db:
@@ -136,7 +169,7 @@ class History:
             )
             return [Sample(r[1], r[2], Reading(*r[3:9]), r[9], r[10]) for r in rows]
 
-    def export(self, path: Path, instrument_only=False, mode="自动", t=ZH) -> int:
+    def export(self, path: Path, instrument_only=False, mode="自动", t=ZH, *, push_range=None) -> int:
         if path.suffix.lower() != ".csv":
             raise ValueError("请选择扩展名为 .csv 的文件")
         count = 0
@@ -149,10 +182,16 @@ class History:
                        *(t("{} 等级", name) for name in NAMES.values()),
                        "温湿度分级季节", "温度状态", "湿度状态", "电量 (格/4)"]
             writer.writerow(map(t, headers))
-            sql = ("SELECT *, '仪器', NULL FROM instrument ORDER BY minute" if instrument_only
-                   else "SELECT timeline.*, bars FROM timeline LEFT JOIN battery USING(minute) "
-                        "ORDER BY timeline.minute")
-            for row in db.execute(sql):
+            if push_range is not None:
+                rows = db.execute(
+                    "SELECT id, timestamp, device, pm25, temperature, humidity, aqi, co2, tvoc, '电脑', bars "
+                    "FROM pushes WHERE timestamp BETWEEN ? AND ? ORDER BY timestamp, id", push_range)
+            elif instrument_only:
+                rows = db.execute("SELECT *, '仪器', NULL FROM instrument ORDER BY minute")
+            else:
+                rows = db.execute("SELECT timeline.*, bars FROM timeline LEFT JOIN battery USING(minute) "
+                                  "ORDER BY timeline.minute")
+            for row in rows:
                 reading = Reading(*row[3:9])
                 levels = [t(grade(key, getattr(reading, key)).label) for key in NAMES]
                 writer.writerow([datetime.fromtimestamp(row[1]).isoformat(" "), row[2], t(row[9]),

@@ -132,12 +132,13 @@ async def stream(target, status, received, sync: HistorySync | None = None):
                 if event is None:
                     raise MonitorError("Windows 报告蓝牙连接断开")
                 at, reading, incoming, bars = event
+                first = guid is None
                 if incoming != guid:
                     name = verified_name(incoming, name)
                     guid = incoming
                     verified_at = time.monotonic()
                     logger.info("已核对仪器编号，开始接收实时数据")
-                received(Sample(int(at), name, reading, battery=bars))
+                received(Sample(int(at), name, reading, battery=bars, stream_start=first))
                 if sync and download is None:
                     download = asyncio.create_task(sync.run(client, guid, name))
         finally:
@@ -152,22 +153,18 @@ async def collect(history: History, status, received, sync=None):
     """Keep trying until cancelled. Remember the device across reconnects."""
     last = history.latest()
     target = last.device if last else None
-    saved = last.minute if last else None
     delay = 1
 
     def on_packet(sample):
-        nonlocal target, saved, delay
+        nonlocal target, delay
         target, delay = sample.device, 1
-        inserted = False
-        if saved != sample.minute:
-            try:
-                inserted = history.save(sample)
-                saved = sample.minute
-            except sqlite3.Error:
-                logger.exception("无法保存记录")
-                status("error", "写入失败，请检查剩余磁盘空间和文件权限")
-                received(sample, False)
-                return
+        try:
+            inserted = history.save(sample)
+        except sqlite3.Error:
+            logger.exception("无法保存记录")
+            status("error", "写入失败，请检查剩余磁盘空间和文件权限")
+            received(sample, False)
+            return
         status("live", "蓝牙已连接")
         received(sample, inserted)
 
@@ -191,7 +188,7 @@ if __name__ == "__main__":
 
     def show(sample, inserted):
         timestamp = datetime.fromtimestamp(sample.timestamp)
-        print(timestamp, "已保存" if inserted else "实时", sample.reading, flush=True)
+        print(timestamp, "分钟首条" if inserted else "推送", sample.reading, flush=True)
 
     try:
         asyncio.run(collect(History(), lambda _, msg: print(msg, flush=True), show))

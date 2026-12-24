@@ -41,12 +41,12 @@ TIMELINE_HELP = (
     "在图上滚动滚轮微调，点击左右箭头翻页。\n"
     "点「回到最新」或将滑块拖到最右侧，恢复自动跟随。\n"
     "选中滑块后可用方向键微调、Home 到最早、End 到最新。\n"
-    "1 分钟只看本次运行的推送，其他时段使用已保存的分钟记录。"
+    "1 分钟图逐条显示推送。打开「历史记录 → 逐条推送」，双击一行可回看。"
 )
 
 ENGLISH = {
     "Temtop M10+  ·  空气质量监测": "Temtop M10+  ·  Air quality monitor",
-    "每分钟记录一次": "Logs every minute",
+    "逐条保存推送": "Logs each reading",
     "切换到浅色模式": "Switch to light mode",
     "切换到暗色模式": "Switch to dark mode",
     "实时读数": "Live readings", "上次读数": "Last readings",
@@ -70,20 +70,22 @@ ENGLISH = {
     "最低": "Min", "平均": "Avg", "最高": "Max",
     "回看": "history", "实时": "live", "趋势": "trend",
     "这段时间还没有记录": "No readings in this interval",
+    "这一分钟没有推送，可在「历史记录 → 逐条推送」回看":
+        "No readings in this minute. Browse History → All readings.",
     "等待设备推送": "Waiting for live readings",
-    "已显示本次缓存的全部推送": "All cached readings are visible",
+    "已显示全部推送": "All readings are visible",
     "已显示全部记录，试试更短的时段": "All records fit. Try a shorter interval.",
     "已显示全部分钟记录": "All minute records are visible",
     "暂无记录": "No records", "正在回看": "Viewing history",
     "上次记录  {}": "Last saved  {}",
-    "设备推送": "Live samples", "分钟记录": "Minute records", "{} {:,} 条": "{}  {:,}",
+    "设备推送": "Readings", "分钟记录": "Minute records", "{} {:,} 条": "{}  {:,}",
     "读取历史记录失败": "Could not load history",
     TIMELINE_HELP: (
         "For older readings, drag the chart right or the slider left.\n"
         "Scroll over the chart for smaller steps. Use the arrows to page.\n"
         "Select Go live or drag the slider all the way right to follow new readings.\n"
         "Focus the slider for arrow keys, Home (oldest) and End (latest).\n"
-        "1 min uses this session’s live samples. Other views use saved minutes."
+        "1 min shows individual readings. Double-click a row in History → All readings to review it."
     ),
 
     # Rating guide and seasons
@@ -109,6 +111,11 @@ ENGLISH = {
     # Records and exports
     "历史记录  ·  Temtop M10+": "History  ·  Temtop M10+",
     "仪器历史": "Device history", "逐分钟明细": "Minute details",
+    "逐条推送": "All readings", "导出当天推送": "Export day's readings",
+    "当天共 {:,} 条推送。双击任一行，在 1 分钟曲线中回看该时刻。":
+        "Readings for this day: {:,}. Double-click a row to see it on the 1-minute chart.",
+    "当天没有逐条推送。升级前的记录请在「逐分钟明细」查看。":
+        "No individual readings for this date. Check Minute details for records from older versions.",
     "立即同步": "Sync now", "导出仪器记录": "Export device records",
     "导出全部记录": "Export all records", "CSV 文件 (*.csv)": "CSV files (*.csv)",
     "仪器可能不再向手机 App 提供已同步的记录。重复时间只保存一次。":
